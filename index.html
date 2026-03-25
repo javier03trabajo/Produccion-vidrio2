@@ -1,0 +1,2716 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión Producción — Vidrio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#080b10;--s1:#0f1219;--s2:#151a25;--s3:#1b2130;--s4:#222840;
+  --bd:#263048;--bd2:#3a4668;
+  --acc:#d4ff3e;--acc2:#4db8ff;--acc3:#ff6b47;--acc4:#3dffc0;
+  --red:#ff3d3d;--ora:#ff9130;--grn:#3dff7e;--yel:#ffd430;
+  --t1:#eceef8;--t2:#7e89a8;--t3:#48536e;--t4:#2e3650;
+  --mono:'Roboto Mono',monospace;--sans:'Inter',Arial,sans-serif;
+  --r:8px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--t1);font-family:var(--sans);font-size:14px;display:flex;flex-direction:column}
+
+/* grid bg */
+body::before{content:'';position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 90% 60% at 15% 0%,rgba(77,184,255,.05) 0%,transparent 55%),
+    radial-gradient(ellipse 70% 50% at 85% 100%,rgba(212,255,62,.04) 0%,transparent 55%),
+    repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(255,255,255,.012) 40px),
+    repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,255,255,.012) 40px);
+  pointer-events:none;z-index:0}
+
+/* ── SYNC STATUS ── */
+.sync-dot{width:7px;height:7px;border-radius:50%;background:var(--t3);flex-shrink:0;transition:background .3s}
+.sync-dot.ok{background:var(--grn);box-shadow:0 0 6px var(--grn)}
+.sync-dot.syncing{background:var(--yel);animation:pulse 1s ease-in-out infinite}
+.sync-dot.err{background:var(--red)}
+.sync-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);letter-spacing:.04em}
+.sync-wrap{display:flex;align-items:center;gap:5px;padding:0 10px;border-left:1px solid var(--bd);height:100%;cursor:pointer}
+.sync-wrap:hover .sync-lbl{color:var(--t2)}
+
+/* ── SETTINGS BTN ── */
+.btn-settings{width:30px;height:30px;border-radius:6px;background:var(--s3);border:1px solid var(--bd);color:var(--t2);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.btn-settings:hover{border-color:var(--acc2);color:var(--acc2)}
+
+/* ── HEADER ── */
+header{display:flex;align-items:center;gap:0;height:48px;background:var(--s1);border-bottom:1px solid var(--bd);flex-shrink:0;z-index:10;position:relative}
+.logo{display:flex;align-items:center;gap:10px;padding:0 20px;border-right:1px solid var(--bd);height:100%}
+.logo-hex{width:24px;height:24px;background:var(--acc);clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%)}
+.logo span{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--acc);letter-spacing:.06em}
+nav{display:flex;height:100%;flex:1}
+.nav-btn{height:100%;padding:0 18px;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;background:none;border:none;color:var(--t3);cursor:pointer;position:relative;white-space:nowrap;transition:color .15s}
+.nav-btn:hover{color:var(--t2)}
+.nav-btn.active{color:var(--acc)}
+.nav-btn.active::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--acc)}
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;background:var(--s3);border-radius:3px;width:17px;height:17px;font-size:9px;margin-left:5px;color:var(--t3)}
+.nav-btn.active .nav-badge{background:rgba(232,255,71,.15);color:var(--acc)}
+.header-right{padding:0 16px;display:flex;align-items:center;gap:10px;border-left:1px solid var(--bd);height:100%}
+#clockEl{font-family:var(--mono);font-size:11px;color:var(--t3)}
+#clockEl span{color:var(--acc)}
+.btn-import-top{padding:5px 12px;background:var(--acc);color:#0b0d12;border:none;border-radius:var(--r);font-family:var(--mono);font-size:10px;font-weight:700;cursor:pointer;letter-spacing:.04em}
+.btn-import-top:hover{background:#fff}
+
+/* ── MAIN ── */
+main{flex:1;overflow:hidden;display:flex;flex-direction:column;position:relative;z-index:1}#app-content{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.panel{display:none;flex:1;overflow:hidden;flex-direction:column}
+.panel.active{display:flex}
+.panel-body{flex:1;overflow-y:auto;padding:16px}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--s1)}
+::-webkit-scrollbar-thumb{background:var(--s4);border-radius:3px}
+
+/* ── STAT ROW ── */
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:12px 14px;position:relative;overflow:hidden}
+.stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc2)}
+.stat.red::before{background:var(--red)}.stat.ora::before{background:var(--ora)}.stat.grn::before{background:var(--grn)}.stat.acc::before{background:var(--acc)}
+.stat-lbl{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);margin-bottom:6px}
+.stat-val{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--t1);line-height:1}
+.stat-val.red{color:var(--red)}.stat-val.ora{color:var(--ora)}.stat-val.grn{color:var(--grn)}.stat-val.acc{color:var(--acc)}
+.stat-sub{font-size:10px;color:var(--t3);margin-top:3px}
+
+/* ── TOOLBAR ── */
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.tb-label{font-family:var(--mono);font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em}
+.chip{padding:4px 11px;border-radius:4px;font-family:var(--mono);font-size:10px;font-weight:600;cursor:pointer;border:1px solid var(--bd);background:var(--s2);color:var(--t3);transition:all .15s;white-space:nowrap}
+.chip:hover{border-color:var(--acc2);color:var(--acc2)}
+.chip.on{background:rgba(71,179,255,.1);border-color:var(--acc2);color:var(--acc2)}
+.chip.red.on{background:rgba(255,71,71,.1);border-color:var(--red);color:var(--red)}
+input[type=text].search{padding:5px 10px;background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);color:var(--t1);font-family:var(--mono);font-size:11px;outline:none;width:200px}
+input[type=text].search:focus{border-color:var(--acc2)}
+.spacer{flex:1}
+
+/* ── TABLE ── */
+.tbl-wrap{background:var(--s1);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);padding:8px 10px;text-align:left;background:var(--s2);border-bottom:1px solid var(--bd);white-space:nowrap}
+.tbl th.sort{cursor:pointer}.tbl th.sort:hover{color:var(--acc2)}
+.tbl td{padding:8px 10px;border-bottom:1px solid rgba(44,51,72,.5);vertical-align:middle;white-space:nowrap}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:rgba(255,255,255,.02)}
+.tbl tr.sel td{background:rgba(232,255,71,.04);border-bottom-color:rgba(232,255,71,.1)}
+.tbl tr.sel:hover td{background:rgba(232,255,71,.07)}
+.tbl input[type=checkbox]{accent-color:var(--acc);width:14px;height:14px;cursor:pointer}
+
+/* ── PILLS & TAGS ── */
+.tag{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.04em;white-space:nowrap}
+.tag-cam{background:rgba(71,255,179,.1);color:var(--acc4)}
+.tag-lami{background:rgba(255,209,71,.1);color:var(--yel)}
+.tag-cnc{background:rgba(71,179,255,.1);color:var(--acc2)}
+.tag-temp{background:rgba(255,107,71,.1);color:var(--acc3)}
+.tag-ruta{background:rgba(71,179,255,.08);color:var(--acc2)}
+.tag-num{background:rgba(232,255,71,.08);color:var(--acc)}
+.tag-cli{background:rgba(85,94,122,.2);color:var(--t2)}
+
+.fase-pill{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:9px;font-weight:700;padding:3px 8px;border-radius:3px;letter-spacing:.05em}
+.fase-CREADO{background:rgba(85,94,122,.25);color:var(--t2)}
+.fase-OPTIMIZADO{background:rgba(71,179,255,.15);color:var(--acc2)}
+.fase-CORTADO{background:rgba(255,209,71,.15);color:var(--yel)}
+.fase-FOREL{background:rgba(232,255,71,.15);color:var(--acc)}
+.fase-TERMINADO{background:rgba(71,255,138,.15);color:var(--grn)}
+.fase-EXPEDIDO{background:rgba(71,255,179,.2);color:var(--acc4)}
+
+.sem-pill{font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 7px;border-radius:3px}
+.sem-OK{background:rgba(71,255,138,.12);color:var(--grn)}
+.sem-ATN{background:rgba(255,148,71,.15);color:var(--ora)}
+.sem-URG{background:rgba(255,71,71,.15);color:var(--red)}
+.sem-VEN{background:rgba(255,71,71,.25);color:var(--red)}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:var(--r);font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;border:none;transition:all .15s;white-space:nowrap}
+.btn-acc{background:var(--acc);color:#0b0d12}.btn-acc:hover{background:#fff}
+.btn-ghost{background:var(--s3);color:var(--t2);border:1px solid var(--bd)}.btn-ghost:hover{border-color:var(--acc2);color:var(--acc2)}
+.btn-danger{background:rgba(255,71,71,.12);color:var(--red);border:1px solid rgba(255,71,71,.25)}.btn-danger:hover{background:rgba(255,71,71,.2)}
+.btn-sm{padding:3px 9px;font-size:9px}
+.btn-grn{background:rgba(71,255,138,.12);color:var(--grn);border:1px solid rgba(71,255,138,.25)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── SECTION TITLE ── */
+.sec{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec::after{content:'';flex:1;height:1px;background:var(--bd)}
+
+/* ── IMPORT DROP ── */
+.drop-zone{border:2px dashed var(--bd);border-radius:var(--r);padding:28px;text-align:center;cursor:pointer;transition:all .2s;background:var(--s1)}
+.drop-zone:hover,.drop-zone.over{border-color:var(--acc);background:rgba(232,255,71,.03)}
+.drop-icon{font-size:28px;margin-bottom:8px}
+.drop-text{font-family:var(--mono);font-size:11px;color:var(--t2)}.drop-text span{color:var(--acc)}
+
+/* ── LOTE CARD ── */
+.lotes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.lote-card{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;transition:border-color .15s}
+.lote-card:hover{border-color:var(--bd2)}
+.lote-card.urgente{border-color:rgba(255,71,71,.4)}
+.lote-head{padding:12px 14px;background:var(--s3);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.lote-nombre{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--acc);margin-bottom:2px}
+.lote-fecha{font-family:var(--mono);font-size:10px;color:var(--t3)}
+.lote-body{padding:12px 14px}
+.lote-stats{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.lote-stat{background:var(--s4);border-radius:4px;padding:5px 9px;text-align:center;flex:1;min-width:60px}
+.lote-stat-val{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--t1);line-height:1}
+.lote-stat-lbl{font-size:9px;color:var(--t3);margin-top:2px}
+.lote-pedidos{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.lote-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ── PROGRESS STEPPER ── */
+.stepper{display:flex;gap:0;margin:10px 0}
+.step{flex:1;text-align:center;position:relative}
+.step::before{content:'';position:absolute;top:9px;left:-50%;right:50%;height:2px;background:var(--s4);z-index:0}
+.step:first-child::before{display:none}
+.step.done::before{background:var(--grn)}
+.step.active::before{background:var(--acc)}
+.step-dot{width:18px;height:18px;border-radius:50%;background:var(--s4);border:2px solid var(--bd);display:flex;align-items:center;justify-content:center;margin:0 auto 3px;font-size:8px;position:relative;z-index:1}
+.step.done .step-dot{background:var(--grn);border-color:var(--grn);color:#000}
+.step.active .step-dot{background:var(--acc);border-color:var(--acc);color:#000;box-shadow:0 0 8px rgba(232,255,71,.4)}
+.step-lbl{font-family:var(--mono);font-size:7px;letter-spacing:.04em;text-transform:uppercase;color:var(--t4)}
+.step.done .step-lbl{color:var(--grn)}.step.active .step-lbl{color:var(--acc)}
+
+/* ── CAPACITY BARS ── */
+.cap-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+@media(max-width:800px){.cap-grid{grid-template-columns:1fr}}
+.cap-card{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:14px}
+.cap-title{font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t2);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.cap-title::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.day-row{display:grid;grid-template-columns:56px 1fr 44px;gap:6px;align-items:center;margin-bottom:6px}
+.day-lbl{font-family:var(--mono);font-size:9px;color:var(--t3)}.day-lbl.today{color:var(--acc);font-weight:700}
+.bar-tr{height:12px;background:var(--s4);border-radius:3px;overflow:hidden}
+.bar-fi{height:100%;border-radius:3px;transition:width .4s}
+.bar-fi.ok{background:var(--grn)}.bar-fi.warn{background:var(--ora)}.bar-fi.over{background:var(--red)}
+.bar-val{font-family:var(--mono);font-size:9px;color:var(--t2);text-align:right}
+
+/* ── LAUNCH BOX ── */
+.launch-box{background:var(--s2);border:2px solid var(--acc);border-radius:var(--r);padding:14px;margin-bottom:16px}
+.launch-title{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--acc);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--acc);animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.75)}}
+
+/* ── MODAL ── */
+.modal-bg{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:22px;width:min(580px,95vw);max-height:85vh;overflow-y:auto;position:relative}
+.modal-close{position:absolute;top:10px;right:10px;background:var(--s4);border:none;color:var(--t2);width:26px;height:26px;border-radius:4px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center}
+.modal-close:hover{color:var(--t1)}
+.modal-title{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--acc);margin-bottom:4px}
+.modal-sub{font-size:13px;color:var(--t2);margin-bottom:16px}
+.form-row{margin-bottom:12px}
+.form-lbl{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.06em;color:var(--t2);margin-bottom:5px;display:block;text-transform:uppercase}
+.form-inp{width:100%;padding:7px 10px;background:var(--s3);border:1px solid var(--bd);border-radius:var(--r);color:var(--t1);font-family:var(--mono);font-size:12px;outline:none}
+.form-inp:focus{border-color:var(--acc2)}
+select.form-inp{cursor:pointer}
+.form-row textarea.form-inp{resize:vertical;min-height:60px}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:20px;right:20px;z-index:300;background:var(--s3);border:1px solid var(--acc);border-radius:var(--r);padding:10px 18px;font-family:var(--mono);font-size:11px;color:var(--acc);transform:translateY(60px);opacity:0;transition:all .25s}
+.toast.show{transform:translateY(0);opacity:1}
+
+/* ── EMPTY STATE ── */
+.empty{text-align:center;padding:40px 20px;font-family:var(--mono);font-size:12px;color:var(--t3)}
+.empty .icon{font-size:32px;margin-bottom:8px}
+
+/* ── PEDIDOS AGRUPADOS ── */
+.ped-group{margin-bottom:2px}
+.ped-group-head{display:grid;grid-template-columns:32px 90px 1fr 100px 70px 70px 60px 60px 60px 80px 100px;gap:6px;align-items:center;padding:7px 10px;background:var(--s2);border:1px solid var(--bd);border-radius:4px;cursor:pointer;transition:background .1s}
+.ped-group-head:hover{background:var(--s3)}
+.ped-group-head.expanded{background:var(--s3);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.ped-expand{font-size:10px;color:var(--t3);transition:transform .15s;text-align:center}
+.ped-expand.open{transform:rotate(90deg)}
+.ped-group-body{background:var(--s1);border:1px solid var(--bd);border-top:none;border-bottom-left-radius:4px;border-bottom-right-radius:4px;padding:8px 10px 8px 52px;display:none}
+.ped-group-body.open{display:block}
+.ped-line{display:grid;grid-template-columns:30px 1fr 80px 60px 60px;gap:6px;padding:3px 0;font-size:11px;color:var(--t2);border-bottom:1px solid rgba(44,51,72,.3)}
+.ped-line:last-child{border-bottom:none}
+
+/* ── EXPEDICIÓN ── */
+.exp-row{display:grid;grid-template-columns:90px 1fr 60px 80px 70px 80px 110px;gap:8px;padding:9px 12px;border-bottom:1px solid rgba(44,51,72,.4);align-items:center;font-size:12px}
+.exp-row:last-child{border-bottom:none}
+.exp-row:hover{background:rgba(255,255,255,.01)}
+.exp-row.hdr{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);background:var(--s2);padding:7px 12px}
+
+/* ── HISTORY LOG ── */
+.log-entry{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid rgba(44,51,72,.3);font-size:11px}
+.log-entry:last-child{border-bottom:none}
+.log-ts{font-family:var(--mono);font-size:9px;color:var(--t3);white-space:nowrap;min-width:90px}
+.log-dot{width:6px;height:6px;border-radius:50%;background:var(--acc2);margin-top:3px;flex-shrink:0}
+.log-msg{color:var(--t2)}
+.log-msg strong{color:var(--t1)}
+
+/* ── HORA SCHEDULING ── */
+.hora-row{display:grid;grid-template-columns:90px 1fr 80px 160px 160px 80px;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(44,51,72,.4);align-items:center;font-size:12px}
+.hora-row:last-child{border-bottom:none}
+.hora-row:hover{background:rgba(255,255,255,.01)}
+.hora-row.hdr{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);background:var(--s3);padding:6px 12px}
+.hora-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(71,179,255,.12);color:var(--acc2);font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 7px;border-radius:3px}
+input[type=datetime-local],input[type=date]{
+  padding:4px 8px;background:var(--s3);border:1px solid var(--bd);border-radius:4px;
+  color:var(--t1);font-family:var(--mono);font-size:11px;outline:none;
+  color-scheme:dark;
+}
+input[type=datetime-local]:focus,input[type=date]:focus{border-color:var(--acc2)}
+
+/* ── CUTTING PLAN ── */
+.cut-lote{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.cut-lote-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--s3);cursor:pointer;user-select:none}
+.cut-lote-head:hover{background:var(--s4)}
+.cut-lote-name{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--acc);flex:1}
+.cut-lote-meta{display:flex;gap:6px;align-items:center}
+.cut-body{padding:0}
+.cut-section{border-top:1px solid var(--bd)}
+.cut-section-hdr{display:flex;align-items:center;gap:8px;padding:7px 14px;background:var(--s1);font-family:var(--mono);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.cut-sec-mono{color:var(--acc2)}.cut-sec-lami{color:var(--yel)}
+.cut-table{width:100%;border-collapse:collapse;font-size:11px}
+.cut-table th{font-family:var(--mono);font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);padding:5px 14px;text-align:left;background:var(--s2);border-bottom:1px solid var(--bd)}
+.cut-table td{padding:6px 14px;border-bottom:1px solid rgba(44,51,72,.3)}
+.cut-table tr:last-child td{border-bottom:none}
+.cut-table tr:hover td{background:rgba(255,255,255,.015)}
+.cut-total{display:flex;gap:14px;padding:8px 14px;background:var(--s3);font-family:var(--mono);font-size:10px;font-weight:700}
+.cut-total span{color:var(--t3);font-weight:400}
+.cut-total strong{color:var(--acc)}
+
+/* two-column layout */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.two-col{grid-template-columns:1fr}}
+
+/* ── CUSTOM TITLEBAR ───────────────────────────────────────────────────────── */
+:root{ --titlebar-h: 40px; }
+html,body{ height:100%; overflow:hidden; }
+body{ display:flex; flex-direction:column; }
+#titlebar{
+  height: var(--titlebar-h);
+  min-height: var(--titlebar-h);
+  background: #060810;
+  border-bottom: 1px solid var(--bd);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  -webkit-app-region: drag;   /* drag window */
+  user-select: none;
+  position: relative;
+  z-index: 1000;
+}
+#titlebar *{ -webkit-app-region: no-drag; } /* children not draggable */
+
+.tb-logo{
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 14px;
+  border-right: 1px solid var(--bd);
+  height: 100%;
+}
+.tb-hex{
+  width: 20px; height: 20px;
+  background: var(--acc);
+  clip-path: polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  flex-shrink: 0;
+}
+.tb-appname{
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--t2);
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.tb-nav{
+  display: flex;
+  height: 100%;
+  flex: 1;
+  overflow: hidden;
+}
+.tb-nav-btn{
+  height: 100%;
+  padding: 0 14px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  color: var(--t3);
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  transition: color .15s;
+}
+.tb-nav-btn:hover{ color: var(--t2); }
+.tb-nav-btn.active{ color: var(--acc); }
+.tb-nav-btn.active::after{
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 2px; background: var(--acc);
+}
+.tb-nav-badge{
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--s3); border-radius: 3px;
+  width: 16px; height: 16px; font-size: 9px;
+  margin-left: 4px; color: var(--t3);
+}
+.tb-nav-btn.active .tb-nav-badge{ background: rgba(212,255,62,.15); color: var(--acc); }
+
+.tb-right{
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 8px 0 12px;
+  border-left: 1px solid var(--bd);
+  height: 100%;
+}
+.tb-clock{
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.tb-clock span{ color: var(--acc); }
+.tb-sync{
+  display: flex; align-items: center; gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tb-sync:hover{ background: var(--s2); }
+.tb-import-btn{
+  padding: 4px 10px;
+  background: var(--acc);
+  color: #080b10;
+  border: none; border-radius: 4px;
+  font-family: var(--mono); font-size: 9px; font-weight: 700;
+  cursor: pointer; letter-spacing: .04em;
+  white-space: nowrap;
+}
+.tb-import-btn:hover{ background: #fff; }
+.tb-import-btn.xml{ background: var(--acc2); color: #080b10; }
+.tb-import-btn.xml:hover{ background: #fff; }
+.tb-settings-btn{
+  width: 28px; height: 28px;
+  border-radius: 5px;
+  background: var(--s2);
+  border: 1px solid var(--bd);
+  color: var(--t3); font-size: 13px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+}
+.tb-settings-btn:hover{ border-color: var(--acc2); color: var(--acc2); }
+
+/* Window controls */
+.win-controls{
+  display: flex; height: 100%;
+  border-left: 1px solid var(--bd);
+}
+.win-btn{
+  width: 46px; height: 100%;
+  background: none; border: none;
+  color: var(--t3); font-size: 12px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .1s, color .1s;
+}
+.win-btn:hover{ background: var(--s2); color: var(--t1); }
+.win-btn.close:hover{ background: #c42b1c; color: #fff; }
+
+/* Main content area below titlebar */
+#app-content{
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/* Move existing main/header into app-content */
+header{ display: none !important; }   /* hide old header */
+</style>
+</head>
+<body>
+
+<div id="titlebar">
+  <div class="tb-logo">
+    <div class="tb-hex"></div>
+    <span class="tb-appname">PRODUCCIÓN · VIDRIO</span>
+  </div>
+  <nav class="tb-nav">
+    <button class="tb-nav-btn active" onclick="nav('import')" id="nb-import">Importar</button>
+    <button class="tb-nav-btn" onclick="nav('pedidos')" id="nb-pedidos">Pedidos <span class="tb-nav-badge" id="bd-ped">0</span></button>
+    <button class="tb-nav-btn" onclick="nav('lotes')" id="nb-lotes">Lotes <span class="tb-nav-badge" id="bd-lot">0</span></button>
+    <button class="tb-nav-btn" onclick="nav('planif')" id="nb-planif">Planificación</button>
+    <button class="tb-nav-btn" onclick="nav('terminal')" id="nb-terminal">✅ Completado</button>
+    <button class="tb-nav-btn" onclick="nav('expedi')" id="nb-expedi">Expedición <span class="tb-nav-badge" id="bd-exp">0</span></button>
+    <button class="tb-nav-btn" onclick="nav('historial')" id="nb-historial">Historial</button>
+  </nav>
+  <div class="tb-right">
+    <div class="tb-sync" onclick="openSettings()" id="syncWrap" title="Sincronización">
+      <div class="sync-dot" id="syncDot"></div>
+      <span class="sync-lbl tb-clock" id="syncLbl">LOCAL</span>
+    </div>
+    <div class="tb-clock"><span id="clockTxt"></span></div>
+    <button class="tb-settings-btn" onclick="openSettings()" title="Configuración">⚙</button>
+    <button class="tb-import-btn" onclick="document.getElementById('fi-xlsx').click()">+ XLSX</button>
+    <button class="tb-import-btn xml" onclick="document.getElementById('fi-xml').click()">+ XML</button>
+    <input type="file" id="fi-xlsx" accept=".xlsx,.xls" style="display:none" onchange="handleXLSX(event)">
+    <input type="file" id="fi-xml" accept=".xml" style="display:none" onchange="handleXML(event)">
+  </div>
+  <!-- Window controls: minimize / maximize / close -->
+  <div class="win-controls" id="winControls" style="display:none">
+    <button class="win-btn" onclick="window.electronAPI?.minimize()" title="Minimizar">&#x2014;</button>
+    <button class="win-btn" id="winMaxBtn" onclick="window.electronAPI?.maximize()" title="Maximizar">&#9633;</button>
+    <button class="win-btn close" onclick="window.electronAPI?.close()" title="Cerrar">&#x2715;</button>
+  </div>
+</div>
+<div id="app-content">
+
+
+
+<!-- ═══ BARRA DE ACTUALIZACIÓN ═══ -->
+<div id="update-bar" style="display:none;background:rgba(212,255,62,.12);border-bottom:1px solid var(--acc);padding:8px 20px;display:none;align-items:center;gap:12px;font-size:12px;z-index:200;position:relative">
+  <div class="pulse"></div>
+  <span id="update-msg" style="flex:1;color:var(--acc)"></span>
+  <button class="btn btn-acc btn-sm" id="update-btn" onclick="handleUpdateBtn()" style="display:none"></button>
+  <button style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px;padding:0 4px" onclick="document.getElementById('update-bar').style.display='none'">✕</button>
+</div>
+
+<main>
+<!-- ═══ PANEL: IMPORTAR ═══ -->
+<div class="panel active" id="p-import">
+<div class="panel-body">
+  <div class="two-col" style="margin-bottom:16px">
+    <div>
+      <div class="sec">Importar pedidos (Excel)</div>
+      <div class="drop-zone" id="dz-xlsx"
+           ondragover="ev.preventDefault();this.classList.add('over')"
+           ondragleave="this.classList.remove('over')"
+           ondrop="handleDropXLSX(event)">
+        <div class="drop-icon">📊</div>
+        <div class="drop-text">Arrastra <span>ExportPedidos.xlsx</span><br>o <span style="cursor:pointer;text-decoration:underline" onclick="document.getElementById('fi-xlsx').click()">haz clic para seleccionar</span></div>
+      </div>
+      <div style="margin-top:8px;font-family:var(--mono);font-size:10px;color:var(--t3)">
+        Formato esperado: export estándar del programa de gestión (cabecera 3 filas + datos)
+      </div>
+    </div>
+    <div>
+      <div class="sec">Importar lote XML (Optiway)</div>
+      <div class="drop-zone" id="dz-xml"
+           ondragover="ev.preventDefault();this.classList.add('over')"
+           ondragleave="this.classList.remove('over')"
+           ondrop="handleDropXML(event)">
+        <div class="drop-icon">📄</div>
+        <div class="drop-text">Arrastra el <span>archivo XML</span> de Optiway<br>o <span style="cursor:pointer;text-decoration:underline" onclick="document.getElementById('fi-xml').click()">haz clic para seleccionar</span></div>
+      </div>
+      <div style="margin-top:8px;font-family:var(--mono);font-size:10px;color:var(--t3)">
+        Detecta automáticamente los pedidos del lote y crea el lote en el sistema
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">Estado del sistema</div>
+  <div class="stat-row" id="import-stats"></div>
+
+  <div class="sec">Historial de importaciones (sesión)</div>
+  <div id="import-log"><div class="empty"><div class="icon">📂</div>Sin importaciones todavía</div></div>
+</div>
+</div>
+
+<!-- ═══ PANEL: PEDIDOS ═══ -->
+<div class="panel" id="p-pedidos">
+<div class="panel-body">
+  <div class="stat-row" id="ped-stats"></div>
+  <div class="toolbar">
+    <input type="text" class="search" id="ped-search" placeholder="Buscar nº pedido / cliente..." oninput="renderPedidos()">
+    <button class="chip" id="c-sinlote" onclick="toggleChip('sinlote')">Sin lote</button>
+    <button class="chip red" id="c-urgentes" onclick="toggleChip('urgentes')">⚡ Urgentes</button>
+    <button class="chip" id="c-cam" onclick="toggleChip('cam')">Solo cámara</button>
+    <div class="spacer"></div>
+    <button class="btn btn-acc" onclick="crearLoteDeSeleccion()" id="btn-crear-lote" disabled>Crear lote con selección (<span id="sel-count">0</span>)</button>
+    <button class="btn btn-ghost btn-sm" onclick="selectAll()">Sel. todo</button>
+    <button class="btn btn-ghost btn-sm" onclick="clearSel()">Limpiar</button>
+  </div>
+  <div id="ped-list"></div>
+</div>
+</div>
+
+<!-- ═══ PANEL: LOTES ═══ -->
+<div class="panel" id="p-lotes">
+<div class="panel-body">
+  <div class="stat-row" id="lot-stats"></div>
+  <div class="toolbar">
+    <button class="chip" id="c-lot-activos" onclick="toggleLotChip('activos')">Activos</button>
+    <button class="chip" id="c-lot-terminados" onclick="toggleLotChip('terminados')">Terminados</button>
+    <button class="chip" id="c-lot-expedidos" onclick="toggleLotChip('expedidos')">Expedidos</button>
+    <div class="spacer"></div>
+    <button class="btn btn-ghost btn-sm" onclick="openModalLote()">+ Nuevo lote manual</button>
+  </div>
+  <div class="lotes-grid" id="lot-grid"></div>
+</div>
+</div>
+
+<!-- ═══ PANEL: PLANIFICACIÓN ═══ -->
+<div class="panel" id="p-planif">
+<div class="panel-body">
+  <div class="launch-box">
+    <div class="launch-title"><div class="pulse"></div>Lanzar a producción hoy — entrega ≤ <span id="fab-dias">2</span> días desde hoy</div>
+    <div id="launch-content"></div>
+  </div>
+  <div class="cap-grid" id="cap-grid"></div>
+
+  <div class="sec" style="margin-top:4px">Plan de corte por lote</div>
+  <div class="toolbar">
+    <span class="tb-label">Filtrar:</span>
+    <button class="chip on" id="cut-all" onclick="setCutFilter('all')">Todos los lotes</button>
+    <button class="chip" id="cut-activos" onclick="setCutFilter('activos')">Solo activos</button>
+    <button class="chip" id="cut-mono" onclick="setCutFilter('mono')">Solo monolítico</button>
+    <button class="chip" id="cut-lami" onclick="setCutFilter('lami')">Solo laminado</button>
+  </div>
+  <div id="cut-plan"></div>
+
+  <div class="sec" style="margin-top:16px">Configuración de capacidad</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+    <div class="form-row" style="margin:0">
+      <label class="form-lbl">Dobles cámara / turno</label>
+      <input type="number" class="form-inp" id="cfg-cap" value="170" style="width:100px" onchange="renderPlanif()">
+    </div>
+    <div class="form-row" style="margin:0">
+      <label class="form-lbl">m² / turno</label>
+      <input type="number" class="form-inp" id="cfg-m2" value="150" style="width:100px" onchange="renderPlanif()">
+    </div>
+    <div class="form-row" style="margin:0">
+      <label class="form-lbl">Días antes de fabricar</label>
+      <input type="number" class="form-inp" id="cfg-dias" value="2" min="1" max="5" style="width:80px" onchange="renderPlanif()">
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══ PANEL: EXPEDICIÓN ═══ -->
+<!-- ═══ PANEL: TERMINAL COMPLETADO ═══ -->
+<div class="panel" id="p-terminal">
+<div class="panel-body">
+  <div class="sec">Terminal rápido — marcar pedidos como completados</div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <!-- Input terminal -->
+    <div style="background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:16px">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--t2);margin-bottom:8px;letter-spacing:.06em;text-transform:uppercase">Picar números de pedido</div>
+      <div style="font-size:12px;color:var(--t3);margin-bottom:10px">Escribe un número por línea o separados por comas. Al confirmar se marcan como <strong style="color:var(--grn)">TERMINADO</strong> y se planifica la ruta.</div>
+      <textarea id="terminal-input" style="width:100%;height:140px;background:var(--s1);border:2px solid var(--bd);border-radius:var(--r);color:var(--acc);font-family:var(--mono);font-size:16px;padding:10px;outline:none;resize:vertical;letter-spacing:.05em" placeholder="385222&#10;385129&#10;385132" onkeydown="if(event.key==='Enter'&&event.ctrlKey)procesarTerminal()"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn btn-acc" onclick="procesarTerminal()" style="flex:1">✅ Marcar completados</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('terminal-input').value=''">✕</button>
+      </div>
+      <div style="font-family:var(--mono);font-size:9px;color:var(--t3);margin-top:6px">Ctrl+Enter para confirmar rápido</div>
+    </div>
+
+    <!-- Resultado terminal -->
+    <div style="background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:16px">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--t2);margin-bottom:8px;letter-spacing:.06em;text-transform:uppercase">Resultado</div>
+      <div id="terminal-result" style="font-size:12px;color:var(--t3)">Introduce números de pedido y pulsa <strong style="color:var(--acc)">Marcar completados</strong>.</div>
+    </div>
+  </div>
+
+  <!-- Calendario de rutas -->
+  <div class="sec">Calendario de rutas — semana actual</div>
+  <div id="ruta-calendar" style="margin-bottom:16px"></div>
+
+  <!-- Pedidos terminados pendientes de expedir -->
+  <div class="sec">Pedidos/lotes listos — pendientes de expedición</div>
+  <div id="terminal-pendientes"></div>
+</div>
+</div>
+
+<!-- ═══ PANEL: EXPEDICIÓN ═══ -->
+<div class="panel" id="p-expedi">
+<div class="panel-body">
+  <div class="stat-row" id="exp-stats"></div>
+
+  <!-- HORA pedidos — scheduling -->
+  <div class="sec">📅 Pedidos con hora de descarga/colocación</div>
+  <div style="background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:12px;margin-bottom:16px">
+    <div style="font-family:var(--mono);font-size:10px;color:var(--t3);margin-bottom:10px">
+      Pedidos con línea de <strong style="color:var(--acc2)">HORA</strong> — asigna día y hora de descarga o colocación
+    </div>
+    <div id="hora-rows">
+      <div class="empty" style="padding:16px 0">Sin pedidos con hora de colocación.</div>
+    </div>
+  </div>
+
+  <div class="sec">Lotes terminados — expedición por zona</div>
+  <div class="toolbar" style="flex-wrap:wrap">
+    <span class="tb-label">Zona:</span>
+    <button class="chip on" id="c-ruta-all" onclick="setRutaFilter('all')">Todas</button>
+    <button class="chip" id="c-ruta-CAS" onclick="setRutaFilter('CAS')">📦 Castellón</button>
+    <button class="chip" id="c-ruta-VAL" onclick="setRutaFilter('VAL')">📦 Valencia</button>
+    <button class="chip" id="c-ruta-BCN" onclick="setRutaFilter('BCN')">🚛 Barcelona</button>
+    <button class="chip" id="c-ruta-TAR" onclick="setRutaFilter('TAR')">🚛 Tarragona</button>
+    <button class="chip" id="c-ruta-ALI" onclick="setRutaFilter('ALI')">🚛 Alicante Int.</button>
+    <button class="chip" id="c-ruta-ALC" onclick="setRutaFilter('ALC')">🚛 Alicante Costa</button>
+    <button class="chip" id="c-ruta-BAL" onclick="setRutaFilter('BAL')">⛴ Baleares</button>
+    <button class="chip" id="c-ruta-SEG" onclick="setRutaFilter('SEG')">🚛 Segorbe</button>
+  </div>
+  <div class="tbl-wrap">
+    <div class="exp-row hdr"><div>LOTE</div><div>PEDIDOS / ZONAS</div><div>Pzas</div><div>Entrega</div><div>Próx. ruta</div><div>Acción</div></div>
+    <div id="exp-rows"></div>
+  </div>
+</div>
+</div>
+
+<!-- ═══ PANEL: HISTORIAL ═══ -->
+<div class="panel" id="p-historial">
+<div class="panel-body">
+  <div class="stat-row" id="hist-stats"></div>
+  <div class="sec">Copias de seguridad y exportación</div>
+  <div style="background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:16px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn btn-acc" onclick="exportJSON()">⬇ Exportar backup JSON</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('fi-json').click()">⬆ Importar backup JSON</button>
+      <input type="file" id="fi-json" accept=".json" style="display:none" onchange="importJSON(event)">
+      <button class="btn btn-ghost" onclick="exportCSVLotes()">📋 Exportar lotes CSV</button>
+      <button class="btn btn-danger" onclick="if(confirm('¿Borrar TODOS los datos del sistema?')){resetAll()}">🗑 Borrar todo</button>
+    </div>
+    <div style="font-family:var(--mono);font-size:9px;color:var(--t3);line-height:1.6">
+      El backup JSON contiene pedidos, lotes e historial. Úsalo para compartir estado con compañeros o restaurar tras un borrado accidental.
+    </div>
+  </div>
+  <div class="sec">Registro de actividad</div>
+  <div id="hist-log"><div class="empty"><div class="icon">📋</div>Sin actividad registrada</div></div>
+</div>
+</div>
+</main>
+
+<!-- ═══ MODAL SETTINGS ═══ -->
+<div class="modal-bg" id="modal-cfg-bg" onclick="if(event.target===this)closeMod('cfg')">
+<div class="modal" id="modal-cfg" style="width:min(540px,95vw)">
+  <button class="modal-close" onclick="closeMod('cfg')">✕</button>
+  <div class="modal-title">⚙ Configuración</div>
+  <div class="modal-sub">Sincronización en la nube y preferencias</div>
+
+  <div style="background:var(--s3);border-radius:var(--r);padding:11px 13px;margin-bottom:14px;font-size:12px;color:var(--t2);line-height:1.6">
+    <strong style="color:var(--acc2)">Cómo conectar JSONBin</strong><br>
+    1. Crea cuenta gratis en <a href="https://jsonbin.io" target="_blank" style="color:var(--acc2)">jsonbin.io</a><br>
+    2. En el panel ve a <strong>API Keys</strong> → copia la <strong>Master Key</strong> (empieza por <code style="color:var(--acc)">$2a$10$</code>)<br>
+    3. Pégala abajo, pulsa <strong>💾 Guardar</strong> y luego <strong>☁ Sincronizar</strong>
+  </div>
+
+  <div class="form-row">
+    <label class="form-lbl">Master Key (de jsonbin.io)</label>
+    <input class="form-inp" id="cfg-apikey" type="text" placeholder="$2a$10$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" style="font-family:var(--mono);font-size:10px">
+    <div style="font-size:10px;color:var(--t3);margin-top:3px">Muéstrala como texto para verificar que está completa y sin espacios</div>
+  </div>
+  <div class="form-row">
+    <label class="form-lbl">Bin ID <span style="font-weight:400;color:var(--t3)">(vacío = se crea solo al sincronizar por primera vez)</span></label>
+    <div style="display:flex;gap:8px">
+      <input class="form-inp" id="cfg-binid" placeholder="Dejar vacío la primera vez" style="flex:1;font-family:var(--mono)">
+      <button class="btn btn-ghost btn-sm" onclick="copyBinId()" title="Copiar Bin ID para compartir con compañeros">📋 Copiar</button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap">
+    <button class="btn btn-ghost" onclick="saveCloudConfig()">💾 Guardar config</button>
+    <button class="btn btn-acc" onclick="syncNow()">☁ Sincronizar ahora</button>
+    <button class="btn btn-ghost" onclick="pullFromCloud()">⬇ Cargar desde nube</button>
+    <button class="btn btn-ghost btn-sm" onclick="testConnection()" title="Diagnóstico paso a paso">🔍 Test</button>
+  </div>
+
+  <!-- Error / status box — always visible -->
+  <div id="sync-status-box" style="min-height:36px;border-radius:var(--r);padding:8px 12px;background:var(--s3);border:1px solid var(--bd);font-family:var(--mono);font-size:10px;color:var(--t3);line-height:1.6;white-space:pre-wrap;word-break:break-all">
+    Introduce tu Master Key y pulsa Guardar, luego Sincronizar.
+  </div>
+
+  <hr style="border:none;border-top:1px solid var(--bd);margin:16px 0">
+
+  <div class="form-row">
+    <label class="form-lbl">Tema de color</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" onclick="setTheme('dark')" id="th-dark">🌑 Oscuro</button>
+      <button class="btn btn-ghost btn-sm" onclick="setTheme('light')" id="th-light">☀ Claro</button>
+      <button class="btn btn-ghost btn-sm" onclick="setTheme('blue')" id="th-blue">🔵 Azul industrial</button>
+    </div>
+  </div>
+  <div class="form-row">
+    <label class="form-lbl">Tamaño de fuente</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-ghost btn-sm" onclick="changeFontSize(-1)">A−</button>
+      <span id="font-size-val" style="font-family:var(--mono);font-size:11px;color:var(--t2);min-width:40px;text-align:center">14px</span>
+      <button class="btn btn-ghost btn-sm" onclick="changeFontSize(1)">A+</button>
+    </div>
+  </div>
+  <div class="form-row">
+    <label class="form-lbl">Días de antelación para fabricar</label>
+    <input class="form-inp" id="cfg-dias-fab" type="number" min="1" max="7" value="2" style="width:80px">
+  </div>
+</div>
+</div>
+<div class="modal-bg" id="modal-lote-bg" onclick="if(event.target===this)closeMod('lote')">
+<div class="modal" id="modal-lote">
+  <button class="modal-close" onclick="closeMod('lote')">✕</button>
+  <div class="modal-title" id="ml-title">Nuevo lote</div>
+  <div class="modal-sub" id="ml-sub"></div>
+  <div id="ml-body"></div>
+</div>
+</div>
+
+<!-- ═══ MODAL DETALLE LOTE ═══ -->
+<div class="modal-bg" id="modal-det-bg" onclick="if(event.target===this)closeMod('det')">
+<div class="modal" id="modal-det">
+  <button class="modal-close" onclick="closeMod('det')">✕</button>
+  <div id="md-body"></div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══ CONSTANTES ════════════════════════════════════════════════════════════
+const TODAY = new Date(); TODAY.setHours(0,0,0,0);
+// Rutas reales con zonas y días disponibles (0=Dom,1=Lun,2=Mar,3=Mié,4=Jue,5=Vie,6=Sáb)
+const RUTAS_ZONAS = [
+  {id:'CAS', nombre:'Castellón',        dias:[1,2,3,4,5], emoji:'📦'},
+  {id:'VAL', nombre:'Valencia',          dias:[1,2,3,4,5], emoji:'📦'},
+  {id:'BCN', nombre:'Barcelona',         dias:[1,4],       emoji:'🚛'},
+  {id:'TAR', nombre:'Tarragona',         dias:[1,4],       emoji:'🚛'},
+  {id:'ALI', nombre:'Alicante Interior', dias:[2,5],       emoji:'🚛'},
+  {id:'ALC', nombre:'Alicante Costa',    dias:[3,5],       emoji:'🚛'},
+  {id:'BAL', nombre:'Baleares',          dias:[3],         emoji:'⛴'},
+  {id:'SEG', nombre:'Segorbe',           dias:[3],         emoji:'🚛'},
+];
+const DIAS_NOMBRE = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const DIAS_NOMBRE_FULL = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+
+// Legacy RUTAS for backwards compat
+const RUTAS = {1:'Castellón',2:'Valencia',3:'Barcelona',4:'Tarragona',5:'Alicante Int.',6:'Alicante Costa',7:'Baleares'};
+
+// Given a zona string, find matching RUTAS_ZONAS entry
+function matchZona(zonaStr){
+  if(!zonaStr) return null;
+  const z = zonaStr.toUpperCase();
+  if(z.includes('CASTELLON')||z.includes('CASTELLÓ')||z.includes('VILA-REAL')||z.includes('BURRIANA')||z.includes('ONDA')||z.includes('NULES')) return RUTAS_ZONAS[0];
+  if(z.includes('VALENCIA')||z.includes('VALÈNCIA')||z.includes('GANDIA')||z.includes('SAGUNTO')||z.includes('SAGUNT')||z.includes('PATERNA')||z.includes('BURJASSOT')) return RUTAS_ZONAS[1];
+  if(z.includes('BARCELONA')||z.includes('TERRASSA')||z.includes('SABADELL')||z.includes('GIRONA')||z.includes('LLEIDA')) return RUTAS_ZONAS[2];
+  if(z.includes('TARRAGONA')||z.includes('REUS')||z.includes('TORTOSA')) return RUTAS_ZONAS[3];
+  if(z.includes('ALICANTE')||z.includes('ALACANT')||z.includes('INTERIOR')||z.includes('ELX')||z.includes('ELCHE')||z.includes('COCENTAINA')||z.includes('ALCOY')) return RUTAS_ZONAS[5-1]; // ALI = index 4
+  if(z.includes('COSTA')||z.includes('BENIDORM')||z.includes('ALTEA')||z.includes('CALPE')||z.includes('DENIA')||z.includes('JAVEA')||z.includes('GANDIA')) return RUTAS_ZONAS[5];
+  if(z.includes('BALEAR')||z.includes('MALLORCA')||z.includes('MENORCA')||z.includes('IBIZA')) return RUTAS_ZONAS[6];
+  if(z.includes('SEGORBE')||z.includes('ALTO PALANCIA')) return RUTAS_ZONAS[7];
+  return null;
+}
+
+// Next available route day for a zona, from a given date
+function proximaRuta(zonaId, desde=new Date()){
+  const rz = RUTAS_ZONAS.find(r=>r.id===zonaId);
+  if(!rz) return null;
+  const d = new Date(desde); d.setHours(0,0,0,0);
+  for(let i=0;i<14;i++){
+    const wd = d.getDay();
+    if(rz.dias.includes(wd)) return new Date(d);
+    d.setDate(d.getDate()+1);
+  }
+  return null;
+}
+const FASES = ['CREADO','OPTIMIZADO','CORTADO','FOREL','TERMINADO','EXPEDIDO'];
+const FASE_ICO = {CREADO:'📝',OPTIMIZADO:'⚙️',CORTADO:'✂️',FOREL:'🏭',TERMINADO:'✅',EXPEDIDO:'🚚'};
+const CAMS  = ['CAM','GUARDIAN SELECT','CÁMARA','CAMARA','CLIMALIT'];
+const LAMIS = ['LAMI','PVB','SGP'];
+const CNCS  = ['ESCOTE','ANGULO','CNC'];
+const TEMPS = ['TEMP','VT ','TEMPLADO'];
+// Vidrio monolítico cortable (códigos de material de corte en mesa)
+const MONO_CODES = ['C4','C6','C8','C10','C12','CG','FLOAT','PLANILUX','SATINADO','REFLECTIVO','PARSOL','STOPRAY','COOL','XTREME','SKN','SGG'];
+function isMono(desc='',cod=''){
+  const cu = cod.toUpperCase().trim();
+  const du = desc.toUpperCase();
+  // Es vidrio cortable si tiene dimensiones y es material de hoja, no herraje, no cámara, no gas, no barrotillo
+  if(CAMS.some(c=>du.includes(c))) return false;
+  if(du.includes('BARROT')||du.includes('MARCO')||du.includes('GAS')||du.includes('SILICO')||du.includes('HERRAJE')) return false;
+  return MONO_CODES.some(c=>cu.startsWith(c))||du.includes('FLOAT')||du.includes('INCOLORO')||du.includes('CLIMAGUARD');
+}
+
+// ═══ STATE ═══════════════════════════════════════════════════════════════
+let pedidos = {};   // numero -> pedido obj
+let lotes   = {};   // id -> lote obj
+let historial = []; // log entries
+let seleccion = new Set();
+let activeFilters = new Set();
+let activeLotFilters = new Set(['activos']);
+let rutaFilter = 0;
+let importLog = [];
+
+// ═══ CLOUD CONFIG ════════════════════════════════════════════════════
+let cloudCfg = {apiKey:'', binId:''};
+let syncTimer = null;
+const JSONBIN_URL = 'https://api.jsonbin.io/v3/b';
+
+function loadCloudCfg(){
+  try{
+    const c = localStorage.getItem('vp_cloud');
+    if(c) cloudCfg = JSON.parse(c);
+    const keyEl = document.getElementById('cfg-apikey');
+    const binEl = document.getElementById('cfg-binid');
+    if(keyEl) keyEl.value = cloudCfg.apiKey||'';
+    if(binEl) binEl.value = cloudCfg.binId||'';
+  }catch(e){}
+}
+
+function saveCloudConfig(){
+  // Always read fresh from inputs
+  const keyEl = document.getElementById('cfg-apikey');
+  const binEl = document.getElementById('cfg-binid');
+  cloudCfg.apiKey = (keyEl?.value||'').trim();
+  cloudCfg.binId  = (binEl?.value||'').trim();
+  localStorage.setItem('vp_cloud', JSON.stringify(cloudCfg));
+  setSyncStatus('ok', cloudCfg.apiKey ? 'NUBE' : 'LOCAL');
+  setSyncMsg('✓ Configuración guardada.' + (cloudCfg.apiKey ? '\nAhora pulsa ☁ Sincronizar ahora.' : ''), 'ok');
+  toast('Configuración guardada');
+}
+
+function copyBinId(){
+  const id = (document.getElementById('cfg-binid')?.value||cloudCfg.binId||'').trim();
+  if(!id){ toast('Sincroniza primero para generar el Bin ID',true); return; }
+  navigator.clipboard.writeText(id).then(()=>toast('Bin ID copiado ✓ — mándalo a tu compañero'));
+}
+
+function setSyncStatus(state, label){
+  const dot = document.getElementById('syncDot');
+  const lbl = document.getElementById('syncLbl');
+  if(dot) dot.className = 'sync-dot ' + state;
+  if(lbl) lbl.textContent = label || state.toUpperCase();
+}
+
+function setSyncMsg(msg, type='info'){
+  const box = document.getElementById('sync-status-box');
+  if(!box) return;
+  const colors = {ok:'var(--grn)', err:'var(--red)', info:'var(--t2)', syncing:'var(--yel)'};
+  box.style.color = colors[type]||'var(--t2)';
+  box.style.borderColor = type==='err' ? 'rgba(255,61,61,.4)' : type==='ok' ? 'rgba(61,255,126,.3)' : 'var(--bd)';
+  box.textContent = msg;
+}
+
+// Read key always fresh from input to avoid stale state
+function getKeyFromInput(){
+  return (document.getElementById('cfg-apikey')?.value || cloudCfg.apiKey || '').trim();
+}
+function getBinFromInput(){
+  return (document.getElementById('cfg-binid')?.value || cloudCfg.binId || '').trim();
+}
+
+async function syncNow(){
+  const key = getKeyFromInput();
+  if(!key){
+    setSyncMsg('✗ Falta la Master Key.\nIntrodúcela arriba y pulsa 💾 Guardar.', 'err');
+    return;
+  }
+  setSyncStatus('syncing','Subiendo...');
+  setSyncMsg('⟳ Preparando datos para subir...', 'syncing');
+
+  // ── Solo subimos lo que NO se puede regenerar desde el Excel ──
+  // Las líneas de pedido se regeneran al importar → no las subimos
+  // Los pedidos: solo guardamos los campos de gestión (loteId, ruta, zona, hora, diaDescarga)
+  const pedGestion = {};
+  Object.entries(pedidos).forEach(([k,p])=>{
+    pedGestion[k] = {
+      numero:      p.numero,
+      cliente:     p.cliente,
+      fechaEntrega:p.fechaEntrega,
+      zona:        p.zona||'',
+      loteId:      p.loteId||null,
+      ruta:        p.ruta||null,
+      horaEntrega: p.horaEntrega||null,
+      diaDescarga: p.diaDescarga||null,
+      tieneHora:   p.tieneHora||false,
+      // No lineas, no m2, no piezas — se recalculan al importar Excel
+    };
+  });
+
+  const payload = {
+    pedGestion,   // campos de gestión por pedido (~50 bytes/pedido)
+    lotes,        // lotes completos (esencial)
+    historial: historial.slice(0,50),  // últimas 50 entradas
+    ts: new Date().toISOString(),
+    v: 5
+  };
+
+  const payloadStr = JSON.stringify(payload);
+  const sizeKB = (payloadStr.length / 1024).toFixed(1);
+  setSyncMsg(`⟳ Enviando ${sizeKB} KB a JSONBin...`, 'syncing');
+
+  if(payloadStr.length > 95000){
+    setSyncMsg(`✗ Los datos siguen siendo demasiado grandes (${sizeKB} KB, límite 95 KB).\nTienes demasiados lotes o historial. Exporta un backup JSON y limpia lotes expedidos.`, 'err');
+    setSyncStatus('err','ERROR');
+    return;
+  }
+
+  const binId = getBinFromInput();
+  const url    = binId ? `${JSONBIN_URL}/${binId}` : JSONBIN_URL;
+  const method = binId ? 'PUT' : 'POST';
+  const headers = {'Content-Type':'application/json','X-Master-Key':key};
+  if(!binId){ headers['X-Bin-Name']='vidrio-prod'; headers['X-Bin-Private']='false'; }
+
+  try{
+    const res = await fetch(url, {method, headers, body: payloadStr, mode:'cors'});
+    const rawText = await res.text();
+    let data; try{ data=JSON.parse(rawText); }catch(e){ data=null; }
+
+    if(!res.ok){
+      const detail = data?.message || rawText.slice(0,300);
+      setSyncStatus('err','ERROR');
+      setSyncMsg(`✗ HTTP ${res.status}: ${detail}`, 'err');
+      return;
+    }
+
+    if(!binId && data?.metadata?.id){
+      cloudCfg.binId = data.metadata.id;
+      cloudCfg.apiKey = key;
+      localStorage.setItem('vp_cloud', JSON.stringify(cloudCfg));
+      const binEl = document.getElementById('cfg-binid');
+      if(binEl) binEl.value = cloudCfg.binId;
+      setSyncMsg(`✓ ¡Bin creado!\nID: ${cloudCfg.binId}\n📋 Copia este ID con el botón "Copiar" y mándalo a tu compañero.\n\nTamaño subido: ${sizeKB} KB`, 'ok');
+    } else {
+      setSyncMsg(`✓ Sincronizado — ${sizeKB} KB\n${new Date().toLocaleString('es-ES')}`, 'ok');
+    }
+    cloudCfg.apiKey = cloudCfg.apiKey||key;
+    localStorage.setItem('vp_cloud', JSON.stringify(cloudCfg));
+    setSyncStatus('ok','NUBE ✓');
+    addLog(`☁ Sincronizado (${sizeKB} KB · bin: ${cloudCfg.binId||'nuevo'})`);
+
+  }catch(err){
+    setSyncStatus('err','ERROR');
+    let msg = err.message;
+    if(msg.includes('Failed to fetch')||msg.includes('NetworkError')||msg.includes('CORS')){
+      msg = `Error de red/CORS: "${err.message}"\n\nEl navegador bloquea peticiones cuando el HTML se abre como archivo local (file://).\n→ Sube el archivo a GitHub Pages y ábrelo desde esa URL.`;
+    }
+    setSyncMsg('✗ '+msg, 'err');
+    setSyncStatus('err','ERROR');
+  }
+}
+
+async function pullFromCloud(){
+  const key = getKeyFromInput();
+  const bin = getBinFromInput();
+  if(!key){ setSyncMsg('✗ Falta la Master Key', 'err'); return; }
+  if(!bin){ setSyncMsg('✗ Falta el Bin ID. Si es la primera vez, pulsa ☁ Sincronizar para crearlo.', 'err'); return; }
+
+  setSyncStatus('syncing','Cargando...');
+  setSyncMsg('⟳ Descargando datos desde JSONBin...', 'syncing');
+  try{
+    const res = await fetch(`${JSONBIN_URL}/${bin}/latest`,{
+      headers:{'X-Master-Key':key}, mode:'cors'
+    });
+    const rawText = await res.text();
+    let data; try{ data=JSON.parse(rawText); }catch(e){ data=null; }
+    if(!res.ok){
+      setSyncStatus('err','ERROR');
+      setSyncMsg(`✗ HTTP ${res.status}: ${data?.message||rawText.slice(0,200)}`, 'err');
+      return;
+    }
+    const rec = data?.record;
+    if(!rec){ setSyncMsg('✗ Bin vacío o formato incorrecto', 'err'); return; }
+
+    // Merge pedGestion into existing pedidos (preserves lineas from local Excel)
+    if(rec.pedGestion){
+      Object.entries(rec.pedGestion).forEach(([k,g])=>{
+        if(pedidos[k]){
+          // Update management fields only
+          pedidos[k].loteId      = g.loteId;
+          pedidos[k].ruta        = g.ruta;
+          pedidos[k].zona        = g.zona||pedidos[k].zona;
+          pedidos[k].horaEntrega = g.horaEntrega;
+          pedidos[k].diaDescarga = g.diaDescarga;
+          pedidos[k].tieneHora   = g.tieneHora||pedidos[k].tieneHora;
+        } else {
+          // Pedido not in local Excel — store stub
+          pedidos[k] = {
+            ...g, lineas:[], piezasCam:0, m2Cam:0,
+            piezasMono:0, m2Mono:0, piezasLami:0, m2Lami:0,
+            tieneTemplado:false, tieneLami:false, tieneCNC:false,
+            tipoVidrio:'', fechaEmision:null, refCliente:'',
+          };
+        }
+      });
+    }
+    if(rec.lotes)     lotes     = rec.lotes;
+    if(rec.historial) historial = [...(rec.historial||[]), ...historial].slice(0,200);
+
+    cloudCfg.apiKey = key; cloudCfg.binId = bin;
+    localStorage.setItem('vp_cloud', JSON.stringify(cloudCfg));
+    save(); renderAll();
+    setSyncStatus('ok','NUBE ✓');
+    const sizeKB = (rawText.length/1024).toFixed(1);
+    setSyncMsg(`✓ Datos cargados — ${sizeKB} KB\n${Object.keys(pedidos).length} pedidos · ${Object.keys(lotes).length} lotes\n${new Date().toLocaleString('es-ES')}\n\nNota: reimporta tu Excel para ver las líneas completas de pedidos.`, 'ok');
+    toast(`Cargado ✓ — ${Object.keys(pedidos).length} pedidos, ${Object.keys(lotes).length} lotes`);
+  }catch(err){
+    setSyncStatus('err','ERROR');
+    let msg = err.message;
+    if(msg.includes('Failed to fetch')||msg.includes('CORS')){
+      msg = `Error de red/CORS. Abre la app desde GitHub Pages en lugar de como archivo local.`;
+    }
+    setSyncMsg('✗ '+msg, 'err');
+  }
+}
+
+async function testConnection(){
+  const key = getKeyFromInput();
+  setSyncMsg('🔍 Test de conexión iniciado...', 'info');
+  const steps = [];
+
+  // Step 1: key present?
+  if(!key){ setSyncMsg('✗ PASO 1: No hay Master Key introducida.\nEscribe la key y pulsa 💾 Guardar primero.', 'err'); return; }
+  steps.push(`✓ PASO 1: Master Key presente (${key.length} chars, empieza por "${key.slice(0,8)}...")`);
+  setSyncMsg(steps.join('\n'), 'info');
+
+  // Step 2: fetch reachable?
+  try{
+    const res = await fetch('https://api.jsonbin.io/v3/b', {
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'X-Master-Key': key,
+        'X-Bin-Name':'test-vidrio',
+        'X-Bin-Private':'false'
+      },
+      body: JSON.stringify({test:true, ts: new Date().toISOString()}),
+      mode:'cors'
+    });
+    const raw = await res.text();
+    let data; try{ data=JSON.parse(raw); }catch(e){ data=null; }
+
+    if(res.ok && data?.metadata?.id){
+      steps.push(`✓ PASO 2: Conexión OK — bin de test creado: ${data.metadata.id}`);
+      steps.push(`✓ PASO 3: API Key válida ✓`);
+      steps.push(`\n🟢 TODO CORRECTO\nAhora pulsa ☁ Sincronizar ahora para crear el bin de producción.`);
+      setSyncMsg(steps.join('\n'), 'ok');
+      setSyncStatus('ok','NUBE ✓');
+    } else {
+      steps.push(`✗ PASO 2: HTTP ${res.status}`);
+      const detail = data?.message || raw.slice(0,150);
+      steps.push(`  Respuesta: ${detail}`);
+      if(res.status===401) steps.push(`\n  → La Master Key es incorrecta o está incompleta. Cópiala entera desde jsonbin.io → API Keys.`);
+      if(res.status===403) steps.push(`\n  → Sin permisos. Comprueba que la key tiene permisos de escritura en jsonbin.io.`);
+      setSyncMsg(steps.join('\n'), 'err');
+      setSyncStatus('err','ERROR');
+    }
+  }catch(err){
+    steps.push(`✗ PASO 2: No se puede conectar — "${err.message}"`);
+    if(err.message.includes('fetch')||err.message.includes('CORS')||err.message.includes('network')){
+      steps.push(`\n🔴 CAUSA: El navegador bloquea las peticiones cuando el HTML se abre como archivo local (file://).`);
+      steps.push(`\nSOLUCIÓN: Sube el archivo a GitHub Pages y ábrelo desde la URL de GitHub.\nDesde un servidor web (GitHub Pages) esto funciona correctamente.`);
+    }
+    setSyncMsg(steps.join('\n'), 'err');
+    setSyncStatus('err','ERROR');
+  }
+}
+
+function scheduleSyncAfterChange(){
+  if(!cloudCfg.apiKey || !cloudCfg.binId) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(()=>syncNow(), 8000);
+}
+
+// ═══ LOAD / SAVE — Electron file system ════════════════════════════════
+const IS_ELECTRON = typeof window.electronAPI !== 'undefined';
+
+async function save(){
+  const data = {pedidos, lotes, historial:historial.slice(0,200), v:5, ts:new Date().toISOString()};
+  if(IS_ELECTRON){
+    const r = await window.electronAPI.save(data);
+    if(!r.ok){ toast('Error al guardar: '+r.error, true); return; }
+    setSyncStatus('ok','LOCAL ✓');
+    scheduleSyncAfterChange();
+  } else {
+    // Fallback: localStorage (para pruebas en navegador)
+    try{
+      localStorage.setItem('vp_data', JSON.stringify(data));
+      setSyncStatus(cloudCfg.apiKey?'syncing':'ok', cloudCfg.apiKey?'Guardado...':'LOCAL');
+      scheduleSyncAfterChange();
+    }catch(e){ toast('Error localStorage: '+e.message,true); }
+  }
+}
+
+async function load(){
+  if(IS_ELECTRON){
+    try{
+      const data = await window.electronAPI.load();
+      if(!data) return;
+      if(data.pedidos)   pedidos   = data.pedidos;
+      if(data.lotes)     lotes     = data.lotes;
+      if(data.historial) historial = data.historial;
+    }catch(e){ console.error('Error cargando:', e); }
+  } else {
+    try{
+      const raw = localStorage.getItem('vp_data');
+      if(raw){
+        const data = JSON.parse(raw);
+        if(data.pedidos)   pedidos   = data.pedidos;
+        if(data.lotes)     lotes     = data.lotes;
+        if(data.historial) historial = data.historial;
+      } else {
+        // Legacy: separate keys
+        const p=localStorage.getItem('vp_pedidos');
+        const l=localStorage.getItem('vp_lotes');
+        const h=localStorage.getItem('vp_hist');
+        if(p) pedidos=JSON.parse(p);
+        if(l) lotes=JSON.parse(l);
+        if(h) historial=JSON.parse(h);
+      }
+    }catch(e){}
+  }
+}
+
+async function resetAll(){
+  if(!confirm('¿Borrar TODOS los datos? Esta acción no se puede deshacer.')) return;
+  pedidos={};lotes={};historial=[];seleccion.clear();
+  await save();renderAll();toast('Sistema reiniciado');
+}
+
+// ── Backup automático diario ──────────────────────────────────────────────
+async function autoBackup(){
+  if(!IS_ELECTRON) return;
+  const key = 'vp_last_backup';
+  const last = localStorage.getItem(key)||'';
+  const today = new Date().toISOString().slice(0,10);
+  if(last===today) return; // ya hecho hoy
+  const data = {pedidos, lotes, historial:historial.slice(0,200), v:5, ts:new Date().toISOString()};
+  const r = await window.electronAPI.backup(data);
+  if(r.ok){
+    localStorage.setItem(key, today);
+    addLog(`💾 Backup automático creado: ${r.path}`);
+  }
+}
+
+// ── Exportar JSON con diálogo nativo ─────────────────────────────────────
+async function exportJSON(){
+  const data = {pedidos, lotes, historial:historial.slice(0,200), v:5, ts:new Date().toISOString()};
+  if(IS_ELECTRON){
+    const r = await window.electronAPI.exportJSON(data);
+    if(r.ok){ addLog('⬇ Backup exportado: '+r.path); toast('Backup guardado en: '+r.path); }
+  } else {
+    const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `vidrio-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    addLog('⬇ Backup JSON exportado');
+    toast('Backup descargado ✓');
+  }
+}
+
+// ── Importar JSON con diálogo nativo ─────────────────────────────────────
+async function importJSON(ev){
+  let data;
+  if(IS_ELECTRON){
+    data = await window.electronAPI.importJSON();
+    if(!data){ return; }
+  } else {
+    const file = ev?.target?.files?.[0]; if(!file) return;
+    const text = await file.text();
+    try{ data = JSON.parse(text); }catch(e){ toast('JSON inválido: '+e.message, true); return; }
+    if(ev?.target) ev.target.value='';
+  }
+  try{
+    if(!data.pedidos && !data.lotes) throw new Error('Formato no reconocido');
+    const overwrite = confirm(`El archivo tiene ${Object.keys(data.pedidos||{}).length} pedidos y ${Object.keys(data.lotes||{}).length} lotes.\n\n¿SOBREESCRIBIR los datos actuales? (Cancelar = FUSIONAR)`);
+    if(overwrite){
+      pedidos=data.pedidos||{}; lotes=data.lotes||{}; historial=data.historial||[];
+    } else {
+      Object.assign(pedidos, data.pedidos||{});
+      Object.assign(lotes,   data.lotes||{});
+      historial=[...(data.historial||[]),...historial].slice(0,200);
+    }
+    await save(); renderAll();
+    addLog(`⬆ Backup importado — ${Object.keys(pedidos).length} pedidos, ${Object.keys(lotes).length} lotes`);
+    toast(`Importado ✓ — ${Object.keys(pedidos).length} pedidos, ${Object.keys(lotes).length} lotes`);
+  }catch(e){ toast('Error: '+e.message, true); }
+}
+
+// ═══ EXPORT / IMPORT JSON ═════════════════════════════════════════════
+function exportJSON(){
+  const data = {
+    version:2, exported: new Date().toISOString(),
+    pedidos, lotes, historial:historial.slice(0,200)
+  };
+  const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vidrio-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  addLog('⬇ Backup JSON exportado');
+  toast('Backup descargado ✓');
+}
+function importJSON(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      if(!data.pedidos && !data.lotes) throw new Error('Formato no reconocido');
+      const overwrite = confirm(`El archivo tiene ${Object.keys(data.pedidos||{}).length} pedidos y ${Object.keys(data.lotes||{}).length} lotes.\n\n¿SOBREESCRIBIR los datos actuales? (Cancelar para FUSIONAR)`);
+      if(overwrite){
+        pedidos = data.pedidos||{}; lotes = data.lotes||{}; historial = data.historial||[];
+      } else {
+        Object.assign(pedidos, data.pedidos||{});
+        Object.assign(lotes,   data.lotes||{});
+        historial = [...(data.historial||[]), ...historial].slice(0,200);
+      }
+      save(); renderAll();
+      addLog(`⬆ Backup JSON importado de <strong>${file.name}</strong>`);
+      toast(`JSON importado — ${Object.keys(pedidos).length} pedidos, ${Object.keys(lotes).length} lotes`);
+    }catch(err){ toast('Error al importar: '+err.message,true); }
+  };
+  reader.readAsText(file); ev.target.value='';
+}
+
+function exportCSVLotes(){
+  const rows = [['Nombre','Fase','F.Entrega','F.Fabricacion','Pedidos','Piezas','m2','Ruta','Notas']];
+  Object.values(lotes).forEach(l=>{
+    rows.push([l.nombre,l.fase,fmtDate(l.fechaEntrega),fmtDate(l.fechaFabricacion),
+      l.pedidoIds.join(';'),l.totalPzs,l.totalM2,l.ruta?'R'+l.ruta:'',l.notas||'']);
+  });
+  const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `lotes-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click(); toast('CSV de lotes descargado ✓');
+}
+
+// ═══ SETTINGS MODAL ════════════════════════════════════════════════════
+function openDataDir(){
+  if(window.electronAPI) window.electronAPI.openDataDir();
+}
+
+function openSettings(){
+  loadCloudCfg();
+  // Sync current font size
+  const fs = parseInt(document.body.style.fontSize)||14;
+  document.getElementById('font-size-val').textContent = fs+'px';
+  document.getElementById('cfg-dias-fab').value = document.getElementById('cfg-dias')?.value||2;
+  document.getElementById('modal-cfg-bg').classList.add('open');
+}
+
+// ═══ THEME SYSTEM ══════════════════════════════════════════════════════
+const THEMES = {
+  dark: {
+    '--bg':'#080b10','--s1':'#0f1219','--s2':'#151a25','--s3':'#1b2130','--s4':'#222840',
+    '--bd':'#263048','--bd2':'#3a4668','--acc':'#d4ff3e','--acc2':'#4db8ff',
+    '--t1':'#eceef8','--t2':'#7e89a8','--t3':'#48536e','--t4':'#2e3650'
+  },
+  light: {
+    '--bg':'#f0f2f8','--s1':'#ffffff','--s2':'#f7f8fc','--s3':'#eef0f8','--s4':'#e4e8f4',
+    '--bd':'#d0d6e8','--bd2':'#b8c2d8','--acc':'#2a7a00','--acc2':'#0066cc',
+    '--t1':'#1a1f30','--t2':'#4a5270','--t3':'#8892b0','--t4':'#b8c2d8'
+  },
+  blue: {
+    '--bg':'#040c18','--s1':'#071220','--s2':'#0a1928','--s3':'#0e2035','--s4':'#132845',
+    '--bd':'#1a3560','--bd2':'#254878','--acc':'#00e5ff','--acc2':'#7eb8ff',
+    '--t1':'#e0f0ff','--t2':'#6b90bc','--t3':'#3a5878','--t4':'#1e3550'
+  }
+};
+let currentTheme = 'dark';
+function setTheme(name){
+  const t = THEMES[name]; if(!t) return;
+  currentTheme = name;
+  Object.entries(t).forEach(([k,v])=>document.documentElement.style.setProperty(k,v));
+  localStorage.setItem('vp_theme',name);
+  document.querySelectorAll('[id^="th-"]').forEach(b=>b.classList.remove('btn-acc'));
+  const btn = document.getElementById('th-'+name);
+  if(btn) btn.classList.add('btn-acc');
+  toast(`Tema "${name}" aplicado`);
+}
+function loadTheme(){
+  const t = localStorage.getItem('vp_theme')||'dark';
+  setTheme(t);
+}
+
+let currentFontSize = 14;
+function changeFontSize(delta){
+  currentFontSize = Math.min(18, Math.max(11, currentFontSize+delta));
+  document.body.style.fontSize = currentFontSize+'px';
+  localStorage.setItem('vp_fontsize', currentFontSize);
+  const el = document.getElementById('font-size-val');
+  if(el) el.textContent = currentFontSize+'px';
+}
+function loadFontSize(){
+  const s = parseInt(localStorage.getItem('vp_fontsize'))||14;
+  currentFontSize = s;
+  document.body.style.fontSize = s+'px';
+}
+
+// ═══ HELPERS ═══════════════════════════════════════════════════════════
+function parseDate(v){
+  if(!v) return null;
+  if(v instanceof Date) return v;
+  if(typeof v==='number'){
+    // Excel serial
+    const d = new Date(Date.UTC(1899,11,30));
+    d.setUTCDate(d.getUTCDate()+Math.floor(v));
+    return d;
+  }
+  const d = new Date(v); return isNaN(d)?null:d;
+}
+function fmtDate(v){
+  const d = parseDate(v); if(!d) return '—';
+  return d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+function fmtDateShort(v){
+  const d = parseDate(v); if(!d) return '—';
+  return d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'});
+}
+function daysLeft(fechaEntrega){
+  const d = parseDate(fechaEntrega); if(!d) return 999;
+  const t = new Date(d); t.setHours(0,0,0,0);
+  return Math.ceil((t-TODAY)/86400000);
+}
+function semaforo(dias){
+  if(dias<=0) return {cls:'sem-VEN',txt:'VENCIDO'};
+  if(dias<=2) return {cls:'sem-URG',txt:'URGENTE'};
+  if(dias<=4) return {cls:'sem-ATN',txt:'ATENCIÓN'};
+  return {cls:'sem-OK',txt:'OK'};
+}
+function isCam(desc='',cod=''){
+  const u = (desc+' '+cod).toUpperCase();
+  return CAMS.some(c=>u.includes(c));
+}
+function isLami(desc='',cod=''){
+  const u = (desc+' '+cod).toUpperCase();
+  return LAMIS.some(c=>u.includes(c));
+}
+function isCNC(desc='',cod=''){
+  const u = (desc+' '+cod).toUpperCase();
+  return CNCS.some(c=>u.includes(c));
+}
+function isTemp(desc='',cod=''){
+  const u = (desc+' '+cod).toUpperCase();
+  return TEMPS.some(c=>u.includes(c));
+}
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function addLog(msg){ historial.unshift({ts:new Date().toLocaleString('es-ES'),msg}); }
+function toast(msg,err=false){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.style.borderColor=err?'var(--red)':'var(--acc)';
+  t.style.color=err?'var(--red)':'var(--acc)';
+  t.classList.add('show');
+  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3200);
+}
+function nav(p){
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active'));
+  document.getElementById('p-'+p).classList.add('active');
+  document.getElementById('nb-'+p).classList.add('active');
+  if(p==='planif')   renderPlanif();
+  if(p==='expedi')   renderExpedi();
+  if(p==='lotes')    renderLotes();
+  if(p==='pedidos')  renderPedidos();
+  if(p==='historial')renderHist();
+  if(p==='terminal'){ renderRutaCalendar(); renderTerminalPendientes(); }
+}
+
+// ═══ PARSE XLSX ═══════════════════════════════════════════════════════
+function parseXLSX(data){
+  const wb = XLSX.read(data,{type:'array',cellDates:true});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+
+  // Find header row (contains "Número")
+  let hdrRow = 0;
+  for(let i=0;i<Math.min(10,rows.length);i++){
+    if(rows[i] && rows[i].includes('Número')){ hdrRow=i; break; }
+  }
+  const headers = rows[hdrRow];
+  const dataRows = rows.slice(hdrRow+1).filter(r=>r&&r[0]!=null&&!isNaN(Number(r[0])));
+
+  const colIdx = {};
+  headers.forEach((h,i)=>{ if(h) colIdx[h]=i; });
+
+  const newPeds = {};
+  dataRows.forEach(row=>{
+    const num = Number(row[colIdx['Número']]);
+    if(!num) return;
+    const desc = (row[colIdx['Descripción']]||'').toString();
+    const cod  = (row[colIdx['Código']]||'').toString();
+    const unid = Number(row[colIdx['Unid.']])||0;
+    const supReal = Number(row[colIdx['Sup. Real']])||0;
+
+    if(!newPeds[num]){
+      // Try to get zona from multiple possible column names
+      const zonaVal = (row[colIdx['Zona']]||row[colIdx['Población']]||row[colIdx['Localidad']]||row[colIdx['Municipio']]||'').toString().trim();
+      newPeds[num]={
+        numero: num,
+        cliente: (row[colIdx['Nombre Cliente']]||'').toString(),
+        nCli: Number(row[colIdx['Nº Cli']])||0,
+        fechaEmision: row[colIdx['F. Emisión']],
+        fechaEntrega: row[colIdx['FechaEntrega']],
+        refCliente: (row[colIdx['Ref. Cliente']]||'').toString(),
+        zona: zonaVal,
+        lineas:[],
+        piezasCam:0, m2Cam:0, piezasMono:0, m2Mono:0, piezasLami:0, m2Lami:0,
+        tieneTemplado:false, tieneLami:false, tieneCNC:false, tieneHora:false,
+        horaEntrega:null, diaDescarga:null,
+        tipoVidrio:'',
+        loteId: null, ruta: null,
+      };
+    }
+    const p = newPeds[num];
+    const alto  = Number(row[colIdx['Alto (Y)']])||0;
+    const ancho = Number(row[colIdx['Ancho (X)']])||0;
+    p.lineas.push({ln:row[colIdx['Ln']],cod,desc,unid,supReal,alto,ancho});
+    if(isCam(desc,cod)){ p.piezasCam+=unid; p.m2Cam+=supReal; if(!p.tipoVidrio) p.tipoVidrio=cod; }
+    if(isLami(desc,cod)){ p.tieneLami=true; p.piezasLami+=unid; p.m2Lami+=supReal; }
+    if(isMono(desc,cod)){ p.piezasMono+=unid; p.m2Mono+=supReal; }
+    if(isCNC(desc,cod))  p.tieneCNC=true;
+    if(isTemp(desc,cod)) p.tieneTemplado=true;
+    if(desc.toUpperCase().includes('HORA')) p.tieneHora=true;
+  });
+
+  let added=0, updated=0;
+  Object.values(newPeds).forEach(np=>{
+    if(pedidos[np.numero]){
+      np.loteId      = pedidos[np.numero].loteId;
+      np.ruta        = pedidos[np.numero].ruta;
+      np.horaEntrega = pedidos[np.numero].horaEntrega;
+      np.diaDescarga = pedidos[np.numero].diaDescarga;
+      // Keep existing zona if new import doesn't have one
+      if(!np.zona && pedidos[np.numero].zona) np.zona = pedidos[np.numero].zona;
+      updated++;
+    } else { added++; }
+    pedidos[np.numero] = np;
+  });
+  return {added,updated,total:Object.keys(newPeds).length};
+}
+
+function handleDropXLSX(ev){
+  ev.preventDefault();
+  document.getElementById('dz-xlsx').classList.remove('over');
+  const f = ev.dataTransfer.files[0];
+  if(f) processXLSX(f);
+}
+function handleXLSX(ev){ const f=ev.target.files[0]; if(f) processXLSX(f); ev.target.value=''; }
+function processXLSX(file){
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const r = parseXLSX(new Uint8Array(e.target.result));
+      addLog(`📊 Excel importado: <strong>${file.name}</strong> — ${r.added} pedidos nuevos, ${r.updated} actualizados`);
+      importLog.unshift({tipo:'xlsx',file:file.name,ts:new Date().toLocaleString('es-ES'),added:r.added,updated:r.updated});
+      save(); renderAll();
+      toast(`${r.added} pedidos nuevos · ${r.updated} actualizados`);
+    }catch(err){ toast('Error al leer Excel: '+err.message,true); console.error(err); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ═══ PARSE XML ════════════════════════════════════════════════════════
+function handleDropXML(ev){
+  ev.preventDefault();
+  document.getElementById('dz-xml').classList.remove('over');
+  const f = ev.dataTransfer.files[0];
+  if(f) processXML(f);
+}
+function handleXML(ev){ const f=ev.target.files[0]; if(f) processXML(f); ev.target.value=''; }
+function processXML(file){
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const doc = new DOMParser().parseFromString(e.target.result,'text/xml');
+      const orderEls = doc.querySelectorAll('Order');
+      const xmlPeds = []; // {num, client, delivery, route, lines[]}
+
+      orderEls.forEach(o=>{
+        const num      = parseInt(o.querySelector('DocumentNumber')?.textContent||'0');
+        const clientN  = o.querySelector('NOTE2')?.textContent || o.querySelector('CustomerName')?.textContent || '';
+        const delivery = o.querySelector('DeliveryDate')?.textContent || '';
+        const route    = parseInt(o.querySelector('DeliveryRoute')?.textContent||'0');
+        const zona     = [o.querySelector('NOTE3')?.textContent, o.querySelector('NOTE4')?.textContent]
+                          .filter(Boolean).join(', ');
+        const lines    = [...o.querySelectorAll('OrderLine')].map(l=>({
+          qty:   parseInt(l.querySelector('Quantity')?.textContent||'0'),
+          x:     parseInt(l.querySelector('XDimension')?.textContent||'0'),
+          y:     parseInt(l.querySelector('YDimension')?.textContent||'0'),
+          codes: [...l.querySelectorAll('Code')].map(c=>c.textContent),
+        }));
+        if(num) xmlPeds.push({num, clientN, delivery, route, zona, lines});
+        // Enrich existing pedido with zona from XML if missing
+        if(num && pedidos[num] && !pedidos[num].zona && zona){
+          pedidos[num].zona = zona;
+        }
+      });
+
+      const pedNums = xmlPeds.map(x=>x.num);
+
+      // Cross-reference: enrich XML data with known pedidos
+      // Compute total m² from XML lines for lote creation
+      let xmlM2=0, xmlPzs=0;
+      xmlPeds.forEach(x=>{
+        const known = pedidos[x.num];
+        if(known){ xmlM2+=known.m2Cam||0; xmlPzs+=known.piezasCam||0; }
+        else { x.lines.forEach(l=>{ xmlM2+=(l.qty*l.x*l.y)/1e6; xmlPzs+=l.qty; }); }
+      });
+
+      const today = TODAY.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}).replace('/','');
+      // Suggest name from first client if all same, else CAM+date
+      const clients = [...new Set(xmlPeds.map(x=>pedidos[x.num]?.cliente||x.clientN).filter(Boolean))];
+      const suggestedName = clients.length===1
+        ? clients[0].split(' ')[0].toUpperCase().slice(0,8)+today
+        : 'CAM'+today;
+
+      openModalLoteDesdeXML(file.name, pedNums, suggestedName, {xmlM2:xmlM2.toFixed(1), xmlPzs, xmlPeds});
+      importLog.unshift({tipo:'xml',file:file.name,ts:new Date().toLocaleString('es-ES'),pedidos:pedNums.length});
+      renderImportLog();
+    }catch(err){ toast('Error al leer XML: '+err.message,true); console.error(err); }
+  };
+  reader.readAsText(file,'iso-8859-1');
+}
+
+// ═══ LOTE LOGIC ═══════════════════════════════════════════════════════
+function crearLote(nombre, pedNums, xmlFile='', notas=''){
+  const id = uid();
+  // max delivery date
+  let maxDel = null;
+  let totalPzs=0, totalM2=0;
+  pedNums.forEach(n=>{
+    const p = pedidos[n];
+    if(!p) return;
+    const d = parseDate(p.fechaEntrega);
+    if(d && (!maxDel || d>maxDel)) maxDel=d;
+    totalPzs += p.piezasCam||0;
+    totalM2  += p.m2Cam||0;
+    p.loteId = id;
+  });
+  const fabDate = maxDel ? new Date(maxDel) : new Date(TODAY);
+  fabDate.setDate(fabDate.getDate()-2);
+
+  lotes[id]={
+    id, nombre,
+    fechaCreacion: new Date().toISOString(),
+    pedidoIds: [...pedNums],
+    fase:'CREADO',
+    faseHistorial:{CREADO: new Date().toISOString()},
+    fechaEntrega: maxDel?.toISOString()||null,
+    fechaFabricacion: fabDate.toISOString(),
+    xmlFile, notas,
+    totalPzs: Math.round(totalPzs),
+    totalM2: parseFloat(totalM2.toFixed(2)),
+    ruta: null,
+  };
+  addLog(`📝 Lote <strong>${nombre}</strong> creado con ${pedNums.length} pedidos`);
+  save(); renderAll();
+  return id;
+}
+
+function avanzarFase(loteId){
+  const l = lotes[loteId]; if(!l) return;
+  const idx = FASES.indexOf(l.fase);
+  if(idx>=FASES.length-1) return;
+  l.fase = FASES[idx+1];
+  l.faseHistorial[l.fase] = new Date().toISOString();
+  // Si terminado o expedido, marcar pedidos
+  if(l.fase==='TERMINADO'||l.fase==='EXPEDIDO'){
+    l.pedidoIds.forEach(n=>{ if(pedidos[n]) pedidos[n].estado=l.fase.toLowerCase(); });
+  }
+  addLog(`${FASE_ICO[l.fase]} Lote <strong>${l.nombre}</strong> → <strong>${l.fase}</strong>`);
+  save(); renderAll(); closeMod('det');
+}
+
+function setFase(loteId, fase){
+  const l = lotes[loteId]; if(!l) return;
+  l.fase = fase;
+  l.faseHistorial[fase] = new Date().toISOString();
+  addLog(`${FASE_ICO[fase]} Lote <strong>${l.nombre}</strong> → <strong>${fase}</strong>`);
+  save(); renderAll(); closeMod('det');
+}
+
+function deleteLote(id){
+  const l = lotes[id]; if(!l) return;
+  l.pedidoIds.forEach(n=>{ if(pedidos[n]) pedidos[n].loteId=null; });
+  delete lotes[id];
+  addLog(`🗑 Lote <strong>${l.nombre}</strong> eliminado`);
+  save(); renderAll(); closeMod('det');
+}
+
+// ═══ MODAL LOTE (crear desde selección) ═══════════════════════════════
+function crearLoteDeSeleccion(){
+  const nums = [...seleccion];
+  if(nums.length===0) return;
+  const today = TODAY.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}).replace('/','');
+
+  // Find most common client
+  const clientes = {};
+  nums.forEach(n=>{ const p=pedidos[n]; if(p){ clientes[p.cliente]=(clientes[p.cliente]||0)+1; } });
+  const topCli = Object.entries(clientes).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  const onlyOne = Object.keys(clientes).length===1;
+  const suggested = onlyOne ? topCli.split(' ')[0].toUpperCase().slice(0,8)+today : 'CAM'+today;
+
+  openModalLoteDesdeSeleccion(nums, suggested);
+}
+
+function openModalLoteDesdeSeleccion(nums, suggested){
+  const pedCount = nums.length;
+  let totalPzs=0, totalM2=0;
+  nums.forEach(n=>{ const p=pedidos[n]; if(p){totalPzs+=p.piezasCam;totalM2+=p.m2Cam;} });
+
+  document.getElementById('ml-title').textContent = 'Crear nuevo lote';
+  document.getElementById('ml-sub').textContent = `${pedCount} pedidos seleccionados · ${Math.round(totalPzs)} pzas · ${totalM2.toFixed(1)} m²`;
+  document.getElementById('ml-body').innerHTML = `
+    <div class="form-row">
+      <label class="form-lbl">Nombre del lote</label>
+      <input class="form-inp" id="ml-nombre" value="${suggested}" placeholder="CAM2603-01 / INCERCO0404...">
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Tipo de vidrio / descripción</label>
+      <input class="form-inp" id="ml-tipo" placeholder="CAM16 4+16+4, laminado 33.1...">
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Ruta de reparto</label>
+      <select class="form-inp" id="ml-ruta">
+        <option value="">— Sin asignar —</option>
+        ${Object.entries(RUTAS).map(([k,v])=>`<option value="${k}">R${k} · ${v}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Notas</label>
+      <textarea class="form-inp" id="ml-notas" placeholder="Observaciones, prioridades..."></textarea>
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Pedidos incluidos</label>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;padding:8px;background:var(--s3);border-radius:var(--r)">
+        ${nums.map(n=>`<span class="tag tag-num">#${n}</span>`).join('')}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn btn-acc" onclick="confirmCreateLote(${JSON.stringify(nums)})">✓ Crear lote</button>
+      <button class="btn btn-ghost" onclick="closeMod('lote')">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-lote-bg').classList.add('open');
+}
+
+function openModalLoteDesdeXML(xmlFile, pedNums, suggested, meta={}){
+  const found    = pedNums.filter(n=>pedidos[n]);
+  const notFound = pedNums.filter(n=>!pedidos[n]);
+  const {xmlM2='?', xmlPzs='?', xmlPeds=[]} = meta;
+
+  // Build enriched table from cross-reference
+  const pedRows = pedNums.map(n=>{
+    const p = pedidos[n];
+    const xp = xmlPeds.find(x=>x.num===n)||{};
+    if(p){
+      const d=daysLeft(p.fechaEntrega); const s=semaforo(d);
+      return `<tr style="font-size:11px;border-bottom:1px solid var(--bd)">
+        <td style="padding:4px 6px;font-family:var(--mono);color:var(--acc)">#${n}</td>
+        <td style="padding:4px 6px">${p.cliente}</td>
+        <td style="padding:4px 6px;font-family:var(--mono);font-size:10px">${fmtDate(p.fechaEntrega)}</td>
+        <td style="padding:4px 6px;text-align:center"><span class="sem-pill ${s.cls}">${d}d</span></td>
+        <td style="padding:4px 6px;font-family:var(--mono);text-align:center">${p.piezasCam}pz · ${(p.m2Cam||0).toFixed(1)}m²</td>
+        <td style="padding:4px 6px;text-align:center">${p.loteId?`<span class="tag tag-lami">⚠ En lote</span>`:'<span class="tag tag-cam">✓ Libre</span>'}</td>
+      </tr>`;
+    } else {
+      return `<tr style="font-size:11px;border-bottom:1px solid var(--bd);opacity:.6">
+        <td style="padding:4px 6px;font-family:var(--mono);color:var(--t3)">#${n}</td>
+        <td style="padding:4px 6px;color:var(--t3)">${xp.clientN||'—'}</td>
+        <td style="padding:4px 6px;font-family:var(--mono);font-size:10px;color:var(--t3)">${xp.delivery||'—'}</td>
+        <td colspan="3" style="padding:4px 6px;color:var(--ora);font-size:10px">⚠ No en Excel — importa primero</td>
+      </tr>`;
+    }
+  }).join('');
+
+  document.getElementById('ml-title').textContent = 'Lote desde XML';
+  document.getElementById('ml-sub').textContent = `${xmlFile} · ${pedNums.length} pedidos · ${xmlPzs} pzas · ${xmlM2} m²`;
+  document.getElementById('ml-body').innerHTML = `
+    ${notFound.length>0?`<div style="background:rgba(255,148,71,.1);border:1px solid rgba(255,148,71,.25);border-radius:var(--r);padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--ora)">
+      ⚠ ${notFound.length} pedidos del XML no están en el sistema todavía. Importa el Excel para cruzar datos completos.
+    </div>`:''}
+    <div style="background:var(--s3);border-radius:var(--r);overflow:hidden;margin-bottom:12px">
+      <table style="width:100%;border-collapse:collapse">
+        <tr style="font-family:var(--mono);font-size:9px;color:var(--t3);background:var(--s4)">
+          <th style="padding:5px 6px;text-align:left">Pedido</th><th style="padding:5px 6px;text-align:left">Cliente</th>
+          <th style="padding:5px 6px;text-align:left">Entrega</th><th style="padding:5px 6px">Días</th>
+          <th style="padding:5px 6px">Cámara</th><th style="padding:5px 6px">Estado</th>
+        </tr>
+        ${pedRows}
+      </table>
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Nombre del lote</label>
+      <input class="form-inp" id="ml-nombre" value="${suggested}">
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Ruta de reparto</label>
+      <select class="form-inp" id="ml-ruta">
+        <option value="">— Sin asignar —</option>
+        ${Object.entries(RUTAS).map(([k,v])=>`<option value="${k}">R${k} · ${v}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Notas</label>
+      <textarea class="form-inp" id="ml-notas" placeholder="Tipo de vidrio, prioridades..."></textarea>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn btn-acc" onclick="confirmCreateLote(${JSON.stringify(found)},'${xmlFile.replace(/'/g,"\\'")}')">✓ Crear lote (${found.length} pedidos)</button>
+      <button class="btn btn-ghost" onclick="closeMod('lote')">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-lote-bg').classList.add('open');
+}
+
+function openModalLote(){
+  document.getElementById('ml-title').textContent = 'Nuevo lote manual';
+  document.getElementById('ml-sub').textContent = '';
+  document.getElementById('ml-body').innerHTML = `
+    <div class="form-row">
+      <label class="form-lbl">Nombre del lote</label>
+      <input class="form-inp" id="ml-nombre" placeholder="CAM2603-01">
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Ruta</label>
+      <select class="form-inp" id="ml-ruta">
+        <option value="">— Sin asignar —</option>
+        ${Object.entries(RUTAS).map(([k,v])=>`<option value="${k}">R${k} · ${v}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-lbl">Notas</label>
+      <textarea class="form-inp" id="ml-notas"></textarea>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn btn-acc" onclick="confirmCreateLote([])">✓ Crear lote vacío</button>
+      <button class="btn btn-ghost" onclick="closeMod('lote')">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-lote-bg').classList.add('open');
+}
+
+function confirmCreateLote(nums, xmlFile=''){
+  const nombre = document.getElementById('ml-nombre').value.trim()||('LOTE-'+Date.now().toString(36));
+  const ruta   = document.getElementById('ml-ruta')?.value||null;
+  const notas  = document.getElementById('ml-notas')?.value||'';
+  const id = crearLote(nombre, nums, xmlFile, notas);
+  if(ruta){ lotes[id].ruta=parseInt(ruta); nums.forEach(n=>{if(pedidos[n])pedidos[n].ruta=parseInt(ruta);}); }
+  save();
+  seleccion.clear();
+  updateSelBtn();
+  closeMod('lote');
+  nav('lotes');
+  toast(`Lote "${nombre}" creado ✓`);
+}
+
+// ═══ MODAL DETALLE LOTE ═══════════════════════════════════════════════
+function openDetalleLote(id){
+  const l = lotes[id]; if(!l) return;
+  const dias = daysLeft(l.fechaEntrega);
+  const sem  = semaforo(dias);
+  const fIdx = FASES.indexOf(l.fase);
+  const sigFase = FASES[fIdx+1];
+
+  const stepperHTML = FASES.map((f,i)=>{
+    const cls = i<fIdx?'done':i===fIdx?'active':'';
+    const ico = i<fIdx?'✓':i===fIdx?'►':'○';
+    return `<div class="step ${cls}"><div class="step-dot">${ico}</div><div class="step-lbl">${f}</div></div>`;
+  }).join('');
+
+  const pedRows = l.pedidoIds.map(n=>{
+    const p = pedidos[n];
+    if(!p) return `<div style="padding:4px 0;font-family:var(--mono);font-size:10px;color:var(--t3)">#${n} — no encontrado</div>`;
+    const d = daysLeft(p.fechaEntrega);
+    const s = semaforo(d);
+    return `<div style="display:grid;grid-template-columns:80px 1fr 70px 60px 60px;gap:6px;padding:5px 0;border-bottom:1px solid var(--bd);font-size:11px;align-items:center">
+      <span style="font-family:var(--mono);color:var(--acc)">#${n}</span>
+      <span style="color:var(--t2)">${p.cliente}</span>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--t3)">${fmtDateShort(p.fechaEntrega)}</span>
+      <span style="font-family:var(--mono)">${p.piezasCam}pz</span>
+      <span class="sem-pill ${s.cls}">${s.txt}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('md-body').innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px">
+      <div>
+        <div style="font-family:var(--mono);font-size:15px;font-weight:700;color:var(--acc)">${l.nombre}</div>
+        <div style="font-size:12px;color:var(--t2);margin-top:2px">${l.pedidoIds.length} pedidos · ${l.totalPzs} pzas · ${l.totalM2} m²</div>
+      </div>
+      <span class="fase-pill fase-${l.fase}">${FASE_ICO[l.fase]} ${l.fase}</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0">
+      <div class="stat" style="padding:9px 12px"><div class="stat-lbl">Entrega máx.</div><div style="font-family:var(--mono);font-size:13px;font-weight:700">${fmtDate(l.fechaEntrega)}</div></div>
+      <div class="stat" style="padding:9px 12px"><div class="stat-lbl">Fabricar desde</div><div style="font-family:var(--mono);font-size:13px;font-weight:700">${fmtDate(l.fechaFabricacion)}</div></div>
+      <div class="stat" style="padding:9px 12px"><div class="stat-lbl">Ruta</div><div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--acc2)">${l.ruta?'R'+l.ruta+' · '+RUTAS[l.ruta]:'—'}</div></div>
+    </div>
+    <div class="stepper">${stepperHTML}</div>
+    <div style="margin-bottom:14px">
+      <div class="sec" style="font-size:9px">Pedidos del lote</div>
+      ${pedRows}
+    </div>
+    ${l.notas?`<div style="background:var(--s3);border-radius:var(--r);padding:8px 10px;font-size:11px;color:var(--t2);margin-bottom:12px">${l.notas}</div>`:''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      ${sigFase?`<button class="btn btn-acc" onclick="avanzarFase('${id}')">▶ Marcar ${sigFase}</button>`:''}
+      <button class="btn btn-grn" onclick="setFase('${id}','TERMINADO');renderExpedi()">✅ Marcar TERMINADO</button>
+      <button class="btn btn-ghost btn-sm" onclick="editarRutaLote('${id}')">📍 Ruta</button>
+      <button class="btn btn-ghost btn-sm" onclick="editarNotasLote('${id}')">📝 Notas</button>
+      <button class="btn btn-danger btn-sm" onclick="if(confirm('¿Eliminar lote?'))deleteLote('${id}')">🗑</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${FASES.map(f=>`<button class="btn btn-ghost btn-sm" onclick="setFase('${id}','${f}')">${FASE_ICO[f]} ${f}</button>`).join('')}
+    </div>
+    ${l.xmlFile?`<div style="margin-top:10px;font-family:var(--mono);font-size:9px;color:var(--t3)">XML: ${l.xmlFile}</div>`:''}
+  `;
+  document.getElementById('modal-det-bg').classList.add('open');
+}
+
+function editarRutaLote(id){
+  const l=lotes[id]; if(!l) return;
+  const ruta=prompt('Número de ruta (1-7):',l.ruta||'');
+  if(ruta!==null){ l.ruta=parseInt(ruta)||null; save(); openDetalleLote(id); renderAll(); }
+}
+function editarNotasLote(id){
+  const l=lotes[id]; if(!l) return;
+  const notas=prompt('Notas:',l.notas||'');
+  if(notas!==null){ l.notas=notas; save(); openDetalleLote(id); }
+}
+
+function closeMod(which){
+  const el = document.getElementById('modal-'+which+'-bg');
+  if(el) el.classList.remove('open');
+}
+
+// ═══ RENDER: IMPORT ═══════════════════════════════════════════════════
+function renderImportStats(){
+  const pedTotal = Object.keys(pedidos).length;
+  const lotTotal = Object.keys(lotes).length;
+  const urgentes = Object.values(pedidos).filter(p=>daysLeft(p.fechaEntrega)<=2&&(!p.loteId)).length;
+  const sinLote  = Object.values(pedidos).filter(p=>!p.loteId).length;
+  document.getElementById('import-stats').innerHTML=`
+    <div class="stat acc"><div class="stat-lbl">Pedidos totales</div><div class="stat-val acc">${pedTotal}</div></div>
+    <div class="stat"><div class="stat-lbl">Lotes activos</div><div class="stat-val">${lotTotal}</div></div>
+    <div class="stat red"><div class="stat-lbl">Sin lote urgentes</div><div class="stat-val red">${urgentes}</div></div>
+    <div class="stat ora"><div class="stat-lbl">Sin asignar a lote</div><div class="stat-val ora">${sinLote}</div></div>
+  `;
+}
+function renderImportLog(){
+  const el=document.getElementById('import-log');
+  if(importLog.length===0){ el.innerHTML='<div class="empty"><div class="icon">📂</div>Sin importaciones todavía</div>'; return; }
+  el.innerHTML=importLog.map(e=>`
+    <div class="log-entry">
+      <div class="log-dot" style="background:${e.tipo==='xlsx'?'var(--acc)':'var(--acc2)'}"></div>
+      <div class="log-ts">${e.ts}</div>
+      <div class="log-msg">${e.tipo==='xlsx'?'📊':'📄'} <strong>${e.file}</strong> — ${e.tipo==='xlsx'?`${e.added} nuevos, ${e.updated} actualizados`:`${e.pedidos} pedidos`}</div>
+    </div>`).join('');
+}
+
+// ═══ RENDER: PEDIDOS ══════════════════════════════════════════════════
+function renderPedidos(){
+  const q = document.getElementById('ped-search').value.toLowerCase();
+  let list = Object.values(pedidos);
+  if(activeFilters.has('sinlote')) list=list.filter(p=>!p.loteId);
+  if(activeFilters.has('urgentes')) list=list.filter(p=>daysLeft(p.fechaEntrega)<=2);
+  if(activeFilters.has('cam')) list=list.filter(p=>p.piezasCam>0);
+  if(q) list=list.filter(p=>String(p.numero).includes(q)||p.cliente.toLowerCase().includes(q));
+  list.sort((a,b)=>{ const da=parseDate(a.fechaEntrega),db=parseDate(b.fechaEntrega); return (da||0)-(db||0); });
+
+  const urgCnt = list.filter(p=>daysLeft(p.fechaEntrega)<=2).length;
+  const camCnt = list.filter(p=>p.piezasCam>0).length;
+  const sinLote = list.filter(p=>!p.loteId).length;
+  document.getElementById('ped-stats').innerHTML=`
+    <div class="stat red"><div class="stat-lbl">Urgentes</div><div class="stat-val ${urgCnt?'red':''}">${urgCnt}</div><div class="stat-sub">entrega ≤2d</div></div>
+    <div class="stat acc"><div class="stat-lbl">Total en vista</div><div class="stat-val">${list.length}</div></div>
+    <div class="stat ora"><div class="stat-lbl">Sin lote</div><div class="stat-val ora">${sinLote}</div></div>
+    <div class="stat"><div class="stat-lbl">Con cámara</div><div class="stat-val">${camCnt}</div></div>
+  `;
+
+  if(list.length===0){
+    document.getElementById('ped-list').innerHTML='<div class="empty"><div class="icon">📦</div>Sin pedidos. Importa un Excel.</div>';
+    return;
+  }
+
+  document.getElementById('ped-list').innerHTML = list.map(p=>{
+    const dias = daysLeft(p.fechaEntrega);
+    const sem  = semaforo(dias);
+    const isSel = seleccion.has(p.numero);
+    const lote = p.loteId ? lotes[p.loteId] : null;
+    return `
+    <div class="ped-group">
+      <div class="ped-group-head ${isSel?'sel':''}" id="ph-${p.numero}">
+        <input type="checkbox" ${isSel?'checked':''} onchange="toggleSel(${p.numero})" onclick="event.stopPropagation()">
+        <span class="tag tag-num">#${p.numero}</span>
+        <span style="font-size:12px;font-weight:600">${p.cliente}</span>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--t2)">${fmtDate(p.fechaEntrega)}</span>
+        <span style="font-family:var(--mono);font-size:11px;text-align:center">${p.piezasCam||0}pz</span>
+        <span style="font-family:var(--mono);font-size:11px;text-align:center">${(p.m2Cam||0).toFixed(1)}m²</span>
+        <span class="sem-pill ${sem.cls}" style="text-align:center">${dias}d</span>
+        <div style="display:flex;gap:3px;justify-content:center">
+          ${p.tieneLami?'<span class="tag tag-lami" style="font-size:8px">LAMI</span>':''}
+          ${p.tieneCNC?'<span class="tag tag-cnc" style="font-size:8px">CNC</span>':''}
+          ${p.tieneTemplado?'<span class="tag tag-temp" style="font-size:8px">TEMP</span>':''}
+        </div>
+        ${lote?`<span class="fase-pill fase-${lote.fase}" style="font-size:8px;cursor:pointer" onclick="event.stopPropagation();openDetalleLote('${lote.id}')">${lote.nombre}</span>`:'<span style="font-size:10px;color:var(--t4)">sin lote</span>'}
+        <div style="display:flex;gap:4px;justify-content:flex-end" onclick="event.stopPropagation()">
+          <button class="btn btn-ghost btn-sm" onclick="togglePedGroup(${p.numero})">≡ líneas</button>
+        </div>
+      </div>
+      <div class="ped-group-body" id="pb-${p.numero}">
+        <div style="display:grid;grid-template-columns:30px 1fr 80px 60px 60px;gap:6px;padding:3px 0;margin-bottom:4px">
+          <span style="font-family:var(--mono);font-size:8px;color:var(--t3)">LN</span>
+          <span style="font-family:var(--mono);font-size:8px;color:var(--t3)">DESCRIPCIÓN</span>
+          <span style="font-family:var(--mono);font-size:8px;color:var(--t3)">CÓDIGO</span>
+          <span style="font-family:var(--mono);font-size:8px;color:var(--t3)">UNID.</span>
+          <span style="font-family:var(--mono);font-size:8px;color:var(--t3)">m²</span>
+        </div>
+        ${p.lineas.map(l=>`
+        <div class="ped-line">
+          <span style="font-family:var(--mono);color:var(--t3)">${l.ln||''}</span>
+          <span>${l.desc||''}</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--acc)">${l.cod||''}</span>
+          <span style="font-family:var(--mono)">${l.unid||0}</span>
+          <span style="font-family:var(--mono)">${(l.supReal||0).toFixed(2)}</span>
+        </div>`).join('')}
+        <div style="margin-top:8px;font-size:10px;color:var(--t3)">Ref: ${p.refCliente||'—'} · Emisión: ${fmtDate(p.fechaEmision)}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function togglePedGroup(num){
+  const body = document.getElementById('pb-'+num);
+  const head = document.getElementById('ph-'+num);
+  if(!body) return;
+  const open = body.classList.toggle('open');
+  head.classList.toggle('expanded',open);
+}
+function toggleSel(num){
+  if(seleccion.has(num)) seleccion.delete(num);
+  else seleccion.add(num);
+  updateSelBtn();
+  const row = document.getElementById('ph-'+num);
+  if(row) row.classList.toggle('sel',seleccion.has(num));
+}
+function updateSelBtn(){
+  const n = seleccion.size;
+  document.getElementById('sel-count').textContent=n;
+  document.getElementById('btn-crear-lote').disabled=n===0;
+}
+function selectAll(){
+  Object.values(pedidos).forEach(p=>seleccion.add(p.numero));
+  updateSelBtn(); renderPedidos();
+}
+function clearSel(){ seleccion.clear(); updateSelBtn(); renderPedidos(); }
+function toggleChip(k){
+  if(activeFilters.has(k)) activeFilters.delete(k); else activeFilters.add(k);
+  document.getElementById('c-'+k).classList.toggle('on',activeFilters.has(k));
+  renderPedidos();
+}
+
+// ═══ RENDER: LOTES ════════════════════════════════════════════════════
+function renderLotes(){
+  const list = Object.values(lotes).filter(l=>{
+    if(activeLotFilters.has('activos')    && !['TERMINADO','EXPEDIDO'].includes(l.fase)) return true;
+    if(activeLotFilters.has('terminados') && l.fase==='TERMINADO') return true;
+    if(activeLotFilters.has('expedidos')  && l.fase==='EXPEDIDO') return true;
+    return activeLotFilters.size===0;
+  });
+  list.sort((a,b)=>(parseDate(a.fechaEntrega)||0)-(parseDate(b.fechaEntrega)||0));
+
+  const act = Object.values(lotes).filter(l=>!['TERMINADO','EXPEDIDO'].includes(l.fase)).length;
+  const ter = Object.values(lotes).filter(l=>l.fase==='TERMINADO').length;
+  const exp = Object.values(lotes).filter(l=>l.fase==='EXPEDIDO').length;
+  document.getElementById('lot-stats').innerHTML=`
+    <div class="stat acc"><div class="stat-lbl">Lotes activos</div><div class="stat-val acc">${act}</div></div>
+    <div class="stat grn"><div class="stat-lbl">Terminados</div><div class="stat-val grn">${ter}</div></div>
+    <div class="stat"><div class="stat-lbl">Expedidos</div><div class="stat-val">${exp}</div></div>
+    <div class="stat"><div class="stat-lbl">Total lotes</div><div class="stat-val">${Object.keys(lotes).length}</div></div>
+  `;
+
+  if(list.length===0){
+    document.getElementById('lot-grid').innerHTML='<div class="empty" style="grid-column:1/-1"><div class="icon">📦</div>Sin lotes. Selecciona pedidos y crea un lote, o importa un XML.</div>';
+    return;
+  }
+
+  document.getElementById('lot-grid').innerHTML = list.map(l=>{
+    const dias = daysLeft(l.fechaEntrega);
+    const sem  = semaforo(dias);
+    const fIdx = FASES.indexOf(l.fase);
+    const stepsMini = FASES.map((f,i)=>`<div class="step ${i<fIdx?'done':i===fIdx?'active':''}">
+      <div class="step-dot" style="width:14px;height:14px;font-size:7px">${i<fIdx?'✓':'○'}</div>
+    </div>`).join('');
+
+    const clientes = [...new Set(l.pedidoIds.map(n=>pedidos[n]?.cliente).filter(Boolean))];
+    const cliStr = clientes.length<=2 ? clientes.join(', ') : `${clientes[0]} +${clientes.length-1}`;
+
+    return `<div class="lote-card ${sem.cls==='sem-URG'||sem.cls==='sem-VEN'?'urgente':''}">
+      <div class="lote-head">
+        <div>
+          <div class="lote-nombre">${l.nombre}</div>
+          <div class="lote-fecha">${fmtDate(l.fechaEntrega)} · fab. ${fmtDate(l.fechaFabricacion)}</div>
+          <div style="font-size:10px;color:var(--t3);margin-top:2px">${cliStr}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+          <span class="fase-pill fase-${l.fase}">${FASE_ICO[l.fase]} ${l.fase}</span>
+          <span class="sem-pill ${sem.cls}">${dias}d</span>
+          ${l.ruta?`<span class="tag tag-ruta">R${l.ruta}</span>`:''}
+        </div>
+      </div>
+      <div class="lote-body">
+        <div class="lote-stats">
+          <div class="lote-stat"><div class="lote-stat-val">${l.pedidoIds.length}</div><div class="lote-stat-lbl">pedidos</div></div>
+          <div class="lote-stat"><div class="lote-stat-val">${l.totalPzs}</div><div class="lote-stat-lbl">piezas</div></div>
+          <div class="lote-stat"><div class="lote-stat-val">${l.totalM2}</div><div class="lote-stat-lbl">m²</div></div>
+        </div>
+        <div class="stepper" style="margin:8px 0">${stepsMini}</div>
+        <div class="lote-pedidos">
+          ${l.pedidoIds.slice(0,6).map(n=>`<span class="tag tag-num" style="font-size:8px">#${n}</span>`).join('')}
+          ${l.pedidoIds.length>6?`<span style="font-size:9px;color:var(--t3)">+${l.pedidoIds.length-6}</span>`:''}
+        </div>
+        <div class="lote-actions">
+          <button class="btn btn-ghost btn-sm" onclick="openDetalleLote('${l.id}')">Ver detalle</button>
+          ${FASES[fIdx+1]?`<button class="btn btn-acc btn-sm" onclick="avanzarFase('${l.id}')">▶ ${FASES[fIdx+1]}</button>`:''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleLotChip(k){
+  if(activeLotFilters.has(k)) activeLotFilters.delete(k); else activeLotFilters.add(k);
+  document.querySelectorAll('[id^="c-lot-"]').forEach(c=>{
+    const key = c.id.replace('c-lot-','');
+    c.classList.toggle('on',activeLotFilters.has(key));
+  });
+  renderLotes();
+}
+
+// ═══ RENDER: PLANIFICACIÓN ════════════════════════════════════════════
+function renderPlanif(){
+  const cap   = parseInt(document.getElementById('cfg-cap').value)||170;
+  const capM2 = parseInt(document.getElementById('cfg-m2').value)||150;
+  const dias  = parseInt(document.getElementById('cfg-dias').value)||2;
+  document.getElementById('fab-dias').textContent=dias;
+
+  // What to launch today (pedidos without lote, fabDate <= today)
+  const toLaunch = Object.values(pedidos).filter(p=>{
+    if(p.loteId) return false;
+    if(!p.fechaEntrega) return false;
+    const fabDate = new Date(parseDate(p.fechaEntrega));
+    fabDate.setDate(fabDate.getDate()-dias);
+    fabDate.setHours(0,0,0,0);
+    return fabDate<=TODAY;
+  }).sort((a,b)=>daysLeft(a.fechaEntrega)-daysLeft(b.fechaEntrega));
+
+  const lc = document.getElementById('launch-content');
+  if(toLaunch.length===0){
+    lc.innerHTML='<div style="font-family:var(--mono);font-size:11px;color:var(--t3)">✓ Sin pedidos pendientes de lanzar. Bien al día.</div>';
+  } else {
+    lc.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:11px">
+      <tr style="font-family:var(--mono);font-size:9px;color:var(--t3);border-bottom:1px solid var(--bd)">
+        <th style="padding:4px 6px;text-align:left">Pedido</th><th>Cliente</th><th>Entrega</th><th>Días</th><th>Pzas</th><th>m²</th><th>Acción</th>
+      </tr>
+      ${toLaunch.map(p=>{
+        const d=daysLeft(p.fechaEntrega);const s=semaforo(d);
+        return `<tr style="border-bottom:1px solid rgba(44,51,72,.3)">
+          <td style="padding:6px;font-family:var(--mono);color:var(--acc)">#${p.numero}</td>
+          <td style="padding:6px">${p.cliente}</td>
+          <td style="padding:6px;font-family:var(--mono);font-size:10px">${fmtDate(p.fechaEntrega)}</td>
+          <td style="padding:6px"><span class="sem-pill ${s.cls}">${d}d</span></td>
+          <td style="padding:6px;font-family:var(--mono)">${p.piezasCam}</td>
+          <td style="padding:6px;font-family:var(--mono)">${(p.m2Cam||0).toFixed(1)}</td>
+          <td style="padding:6px"><button class="btn btn-acc btn-sm" onclick="quickLote(${p.numero})">+ Crear lote</button></td>
+        </tr>`;
+      }).join('')}
+    </table>`;
+  }
+
+  // Capacity bars — 8 days
+  const days=[];
+  for(let i=0;i<8;i++){const d=new Date(TODAY);d.setDate(d.getDate()+i);days.push(d);}
+
+  // Load per fab day from lotes
+  const loadByDay={};
+  days.forEach(d=>{const k=d.toISOString().slice(0,10);loadByDay[k]={pzs:0,m2:0};});
+  Object.values(lotes).filter(l=>!['EXPEDIDO'].includes(l.fase)).forEach(l=>{
+    const fd=parseDate(l.fechaFabricacion);if(!fd)return;
+    fd.setHours(0,0,0,0);
+    const k=fd.toISOString().slice(0,10);
+    if(loadByDay[k]){loadByDay[k].pzs+=l.totalPzs;loadByDay[k].m2+=l.totalM2;}
+  });
+
+  function barsHTML(key, capVal, unit){
+    return days.map(d=>{
+      const k=d.toISOString().slice(0,10);
+      const val=loadByDay[k]?.[key]||0;
+      const pct=Math.min((val/capVal)*100,120);
+      const cls=pct>100?'over':pct>75?'warn':'ok';
+      const isToday=d.toDateString()===TODAY.toDateString();
+      const lbl=isToday?'HOY':d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric'}).toUpperCase();
+      return `<div class="day-row">
+        <div class="day-lbl ${isToday?'today':''}">${lbl}</div>
+        <div class="bar-tr"><div class="bar-fi ${cls}" style="width:${Math.min(pct,100)}%"></div></div>
+        <div class="bar-val">${unit==='m²'?val.toFixed(0):val}${unit}</div>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('cap-grid').innerHTML=`
+    <div class="cap-card"><div class="cap-title">Dobles cámara (cap. ${cap}/turno)</div>${barsHTML('pzs',cap,'pzs')}</div>
+    <div class="cap-card"><div class="cap-title">Superficie m² Forel (cap. ${capM2} m²/t)</div>${barsHTML('m2',capM2,'m²')}</div>
+  `;
+  renderCutPlan();
+}
+
+function quickLote(num){
+  const p=pedidos[num]; if(!p) return;
+  const today=TODAY.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}).replace('/','');
+  const nombre='CAM'+today+'-'+String(num).slice(-3);
+  openModalLoteDesdeSeleccion([num],nombre);
+}
+
+// ═══ HORA PEDIDOS ═════════════════════════════════════════════════════
+function renderHoraPedidos(){
+  const el = document.getElementById('hora-rows');
+  if(!el) return;
+  const horaPeds = Object.values(pedidos).filter(p=>p.tieneHora);
+  if(horaPeds.length===0){
+    el.innerHTML='<div class="empty" style="padding:14px 0">Sin pedidos con hora de colocación detectada.</div>';
+    return;
+  }
+  horaPeds.sort((a,b)=>(parseDate(a.fechaEntrega)||0)-(parseDate(b.fechaEntrega)||0));
+  const horaLineas = (p)=>p.lineas.filter(l=>l.desc.toUpperCase().includes('HORA')).map(l=>l.desc).join(' · ');
+  el.innerHTML=`
+    <div class="hora-row hdr"><div>PEDIDO</div><div>CLIENTE</div><div>ENTREGA</div><div>HORA COLOCACIÓN</div><div>DÍA DESCARGA</div><div>ACCIÓN</div></div>
+    ${horaPeds.map(p=>{
+      const d=daysLeft(p.fechaEntrega); const s=semaforo(d);
+      return `<div class="hora-row">
+        <div><span class="tag tag-num">#${p.numero}</span></div>
+        <div>
+          <div style="font-weight:600">${p.cliente}</div>
+          <div style="font-size:10px;color:var(--t3)">${horaLineas(p)}</div>
+        </div>
+        <div><span class="sem-pill ${s.cls}">${fmtDateShort(p.fechaEntrega)}</span></div>
+        <div>
+          <input type="datetime-local" value="${p.horaEntrega||''}"
+            onchange="setPedidoHora(${p.numero},'horaEntrega',this.value)"
+            style="width:100%">
+        </div>
+        <div>
+          <input type="date" value="${p.diaDescarga||''}"
+            onchange="setPedidoHora(${p.numero},'diaDescarga',this.value)"
+            style="width:100%">
+        </div>
+        <div>
+          ${p.horaEntrega||p.diaDescarga
+            ? `<span class="hora-badge">📅 ${p.diaDescarga?'Desc '+fmtDateShort(p.diaDescarga+' 00:00'):''}${p.horaEntrega?' · '+p.horaEntrega.slice(11,16):''}</span>`
+            : '<span style="font-size:9px;color:var(--t3)">sin asignar</span>'}
+        </div>
+      </div>`;
+    }).join('')}`;
+}
+
+function setPedidoHora(num, campo, valor){
+  if(!pedidos[num]) return;
+  pedidos[num][campo] = valor;
+  const friendly = campo==='horaEntrega' ? 'hora de colocación' : 'día de descarga';
+  addLog(`📅 Pedido <strong>#${num}</strong> — ${friendly} → <strong>${valor}</strong>`);
+  save(); renderHoraPedidos();
+  toast(`#${num} ${friendly} guardada ✓`);
+}
+
+// ═══ PLAN DE CORTE ════════════════════════════════════════════════════
+let cutFilter = 'all';
+function setCutFilter(f){
+  cutFilter=f;
+  document.querySelectorAll('[id^="cut-"]').forEach(c=>{
+    c.classList.toggle('on', c.id==='cut-'+f);
+  });
+  renderCutPlan();
+}
+
+function renderCutPlan(){
+  const el = document.getElementById('cut-plan');
+  if(!el) return;
+
+  const SHEET_W = 6000, SHEET_H = 3210;
+  const SHEET_AREA = SHEET_W * SHEET_H;
+
+  function piezasPorHoja(alto, ancho){
+    if(!alto || !ancho) return null;
+    const o1 = Math.floor(SHEET_W/ancho)*Math.floor(SHEET_H/alto);
+    const o2 = Math.floor(SHEET_W/alto) *Math.floor(SHEET_H/ancho);
+    return Math.max(o1,o2)||null;
+  }
+
+  function getEspesor(cod){
+    const m = cod.match(/^[A-Za-z]+(\d+)/);
+    return m ? parseInt(m[1]) : null;
+  }
+
+  let lotList = Object.values(lotes);
+  if(cutFilter==='activos') lotList=lotList.filter(l=>!['EXPEDIDO'].includes(l.fase));
+  lotList.sort((a,b)=>(parseDate(a.fechaFabricacion)||0)-(parseDate(b.fechaFabricacion)||0));
+
+  if(lotList.length===0){
+    el.innerHTML='<div class="empty"><div class="icon">✂️</div>Sin lotes. Importa un XML o crea lotes desde la pestaña Pedidos.</div>';
+    return;
+  }
+
+  el.innerHTML = lotList.map(l=>{
+    const monoLines=[], lamiLines=[];
+    l.pedidoIds.forEach(n=>{
+      const p=pedidos[n]; if(!p) return;
+      p.lineas.forEach(li=>{
+        const alto=Number(li.alto)||0, ancho=Number(li.ancho)||0, unid=Number(li.unid)||0;
+        const m2u = li.supReal>0 ? li.supReal : (alto*ancho/1e6);
+        if(unid<=0||(alto<=0&&ancho<=0)) return;
+        const entry={cod:li.cod,desc:li.desc,alto,ancho,unid,m2:m2u*unid,espesor:getEspesor(li.cod),pedido:n};
+        if(isLami(li.desc,li.cod)){      if(cutFilter!=='mono') lamiLines.push(entry); }
+        else if(isMono(li.desc,li.cod)){ if(cutFilter!=='lami') monoLines.push(entry); }
+      });
+    });
+
+    function aggregate(lines){
+      const map={};
+      lines.forEach(r=>{ const k=`${r.cod}|${r.alto}|${r.ancho}`;
+        if(!map[k]) map[k]={...r,unid:0,m2:0,pedidos:new Set()};
+        map[k].unid+=r.unid; map[k].m2+=r.m2; map[k].pedidos.add(r.pedido); });
+      return Object.values(map).sort((a,b)=>b.m2-a.m2);
+    }
+
+    function groupByEspesor(agg){
+      const map={};
+      agg.forEach(r=>{ const k=r.espesor!=null?r.espesor+'mm':r.cod;
+        if(!map[k]) map[k]={label:k,totalM2:0,totalPzs:0,totalAreaMm2:0};
+        map[k].totalM2+=r.m2; map[k].totalPzs+=r.unid; map[k].totalAreaMm2+=r.alto*r.ancho*r.unid; });
+      return Object.values(map).sort((a,b)=>b.totalM2-a.totalM2);
+    }
+
+    const monoAgg=aggregate(monoLines), lamiAgg=aggregate(lamiLines);
+    const monoGroups=groupByEspesor(monoAgg), lamiGroups=groupByEspesor(lamiAgg);
+    const totalMonoM2=monoAgg.reduce((s,r)=>s+r.m2,0), totalLamiM2=lamiAgg.reduce((s,r)=>s+r.m2,0);
+    const totalMonoPzs=monoAgg.reduce((s,r)=>s+r.unid,0), totalLamiPzs=lamiAgg.reduce((s,r)=>s+r.unid,0);
+    const dias=daysLeft(l.fechaEntrega), sem=semaforo(dias);
+    const hasContent=monoAgg.length>0||lamiAgg.length>0;
+    if(!hasContent&&cutFilter!=='all') return '';
+
+    function tableRows(agg){
+      if(agg.length===0) return `<tr><td colspan="7" style="padding:8px 14px;color:var(--t3);font-family:var(--mono);font-size:10px">Sin piezas de este tipo</td></tr>`;
+      return agg.map(r=>{
+        const ppj=piezasPorHoja(r.alto,r.ancho);
+        const hojas=ppj?Math.ceil(r.unid/ppj):null;
+        const pct=ppj?Math.round(r.unid/(hojas*ppj)*100):null;
+        const sheetInfo=ppj
+          ?`<div style="font-family:var(--mono);font-size:9px;font-weight:700;color:var(--acc2)">${ppj} pz/hoja</div><div style="font-family:var(--mono);font-size:9px;color:var(--t3)">${hojas} hoja${hojas!==1?'s':''} · ${pct}% uso</div>`
+          :`<span style="color:var(--t3);font-size:9px">—</span>`;
+        return `<tr>
+          <td><span style="font-family:var(--mono);font-size:10px;color:var(--acc)">${r.cod}</span></td>
+          <td style="color:var(--t2);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.desc}</td>
+          <td style="font-family:var(--mono);text-align:center;white-space:nowrap">${r.alto>0?r.alto+'x'+r.ancho:'—'}</td>
+          <td style="font-family:var(--mono);text-align:center;font-weight:700">${r.unid}</td>
+          <td style="font-family:var(--mono);text-align:center">${r.m2.toFixed(2)}</td>
+          <td style="text-align:center">${sheetInfo}</td>
+          <td style="font-size:10px;color:var(--t3)">${[...r.pedidos].map(n=>'#'+n).join(', ')}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function espesorSummary(groups){
+      return groups.map(g=>{
+        const h=Math.ceil(g.totalAreaMm2/SHEET_AREA*1.05);
+        return `<div style="display:flex;align-items:center;gap:10px;padding:5px 14px;background:var(--s3);border-top:1px solid var(--bd)">
+          <span style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--acc2)">⬡ ${g.label}</span>
+          <span style="font-size:10px;color:var(--t2)">${g.totalPzs} pzas · ${g.totalM2.toFixed(2)} m²</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--acc);font-weight:700">≈ ${h} hoja${h!==1?'s':''} de 6000×3210</span>
+          <span style="font-size:9px;color:var(--t3)">(área neta +5% merma)</span>
+        </div>`;
+      }).join('');
+    }
+
+    function cutSection(agg, groups, label, colorCls, icon){
+      const total=agg.reduce((s,r)=>({m2:s.m2+r.m2,pzs:s.pzs+r.unid}),{m2:0,pzs:0});
+      return `<div class="cut-section">
+        <div class="cut-section-hdr ${colorCls}">${icon} ${label}</div>
+        <table class="cut-table">
+          <thead><tr><th>Código</th><th>Descripción</th><th>Medidas mm</th><th>Uds.</th><th>m²</th><th>Hojas 6000×3210</th><th>Pedidos</th></tr></thead>
+          <tbody>${tableRows(agg)}</tbody>
+        </table>
+        ${agg.length>0?espesorSummary(groups):''}
+        <div class="cut-total"><div><span>Total: </span><strong>${total.pzs} piezas · ${total.m2.toFixed(2)} m²</strong></div></div>
+      </div>`;
+    }
+
+    return `<div class="cut-lote">
+      <div class="cut-lote-head" onclick="toggleCutBody(this)">
+        <span style="font-size:11px;color:var(--t3)">✂</span>
+        <span class="cut-lote-name">${l.nombre}</span>
+        <div class="cut-lote-meta">
+          <span class="fase-pill fase-${l.fase}" style="font-size:8px">${FASE_ICO[l.fase]} ${l.fase}</span>
+          <span class="sem-pill ${sem.cls}" style="font-size:9px">${dias}d</span>
+          ${totalMonoPzs>0?`<span class="tag tag-num" style="font-size:8px">MON ${totalMonoPzs}pz·${totalMonoM2.toFixed(1)}m²</span>`:''}
+          ${totalLamiPzs>0?`<span class="tag tag-lami" style="font-size:8px">LAMI ${totalLamiPzs}pz·${totalLamiM2.toFixed(1)}m²</span>`:''}
+          <span style="font-size:10px;color:var(--t3)">${fmtDate(l.fechaFabricacion)}</span>
+          <span style="font-size:9px;color:var(--t3)">▼</span>
+        </div>
+      </div>
+      <div class="cut-body" style="display:none">
+        ${cutFilter!=='lami'?cutSection(monoAgg,monoGroups,'Corte monolítico','cut-sec-mono','🔷'):''}
+        ${cutFilter!=='mono'?cutSection(lamiAgg,lamiGroups,'Corte laminado','cut-sec-lami','🟡'):''}
+        ${!hasContent?'<div style="padding:12px 14px;font-family:var(--mono);font-size:10px;color:var(--t3)">Sin líneas de corte detectadas. Importa el Excel primero.</div>':''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCutBody(head){
+  const body=head.parentElement.querySelector('.cut-body');
+  if(!body) return;
+  const open=body.style.display==='none';
+  body.style.display=open?'block':'none';
+  const arr=head.querySelector('.cut-lote-meta span:last-child');
+  if(arr) arr.textContent=open?'▲':'▼';
+}
+function renderExpedi(){
+  renderHoraPedidos();
+  let list = Object.values(lotes).filter(l=>l.fase==='TERMINADO'||l.fase==='EXPEDIDO');
+  if(rutaFilter && rutaFilter!=='all'){
+    list = list.filter(l=>l.pedidoIds.some(n=>{
+      const p=pedidos[n]; if(!p) return false;
+      const rz=matchZona(p.zona||'');
+      return rz && rz.id===rutaFilter;
+    }));
+  }
+  list.sort((a,b)=>(parseDate(a.fechaEntrega)||0)-(parseDate(b.fechaEntrega)||0));
+
+  const listos  = Object.values(lotes).filter(l=>l.fase==='TERMINADO').length;
+  const exped   = Object.values(lotes).filter(l=>l.fase==='EXPEDIDO').length;
+  const m2List  = Object.values(lotes).filter(l=>l.fase==='TERMINADO').reduce((s,l)=>s+l.totalM2,0);
+  document.getElementById('exp-stats').innerHTML=`
+    <div class="stat grn"><div class="stat-lbl">Listos para cargar</div><div class="stat-val grn">${listos}</div><div class="stat-sub">${m2List.toFixed(1)} m²</div></div>
+    <div class="stat"><div class="stat-lbl">Expedidos</div><div class="stat-val">${exped}</div></div>
+    <div class="stat ora"><div class="stat-lbl">En fabricación</div><div class="stat-val ora">${Object.values(lotes).filter(l=>!['TERMINADO','EXPEDIDO'].includes(l.fase)).length}</div></div>
+  `;
+
+  const el=document.getElementById('exp-rows');
+  if(list.length===0){
+    el.innerHTML='<div class="empty"><div class="icon">🚚</div>Sin lotes terminados todavía.</div>'; return;
+  }
+  el.innerHTML=list.map(l=>{
+    const zonaMap={};
+    l.pedidoIds.forEach(n=>{
+      const p=pedidos[n]; if(!p) return;
+      const rz=matchZona(p.zona||'');
+      const k=rz?rz.id:(p.zona||'?');
+      if(!zonaMap[k]) zonaMap[k]={rz, zona:p.zona||'', peds:[]};
+      zonaMap[k].peds.push({n, cliente:p.cliente, pzs:p.piezasCam||0});
+    });
+    const zonas=Object.values(zonaMap);
+    // Next route day across all zones
+    const proximas=[...new Set(zonas.map(z=>z.rz?proximaRuta(z.rz.id):null).filter(Boolean))];
+    proximas.sort((a,b)=>a-b);
+    const proxStr = proximas.length>0
+      ? proximas.slice(0,2).map(d=>`<div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--acc2)">${DIAS_NOMBRE_FULL[d.getDay()]} ${d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})}</div>`).join('')
+      : '<span style="color:var(--t3);font-size:10px">Sin zona</span>';
+    const zonaHTML = zonas.map(z=>`
+      <div style="margin-bottom:3px">
+        <span style="font-size:10px;font-weight:600;color:var(--acc2)">${z.rz?z.rz.emoji+' '+z.rz.nombre:z.zona||'?'}</span>
+        <span style="font-size:10px;color:var(--t3);margin-left:4px">${z.peds.map(p=>'#'+p.n).join(', ')}</span>
+      </div>`).join('');
+    const dias=daysLeft(l.fechaEntrega); const sem=semaforo(dias);
+
+    return `<div style="display:grid;grid-template-columns:120px 1fr 60px 90px 110px 110px;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(38,48,72,.5);align-items:start;font-size:12px">
+      <div>
+        <div style="font-family:var(--mono);font-weight:700;color:${l.fase==='EXPEDIDO'?'var(--acc4)':'var(--acc)'};font-size:11px">${l.nombre}</div>
+        <span class="fase-pill fase-${l.fase}" style="font-size:8px;margin-top:3px;display:inline-flex">${FASE_ICO[l.fase]} ${l.fase}</span>
+      </div>
+      <div>${zonaHTML}</div>
+      <div style="font-family:var(--mono);font-size:11px">${l.totalPzs}pz</div>
+      <div>
+        <div style="font-family:var(--mono);font-size:11px">${fmtDate(l.fechaEntrega)}</div>
+        <span class="sem-pill ${sem.cls}" style="font-size:8px">${dias}d</span>
+      </div>
+      <div>${proxStr}</div>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+        ${l.fase==='TERMINADO'?`<button class="btn btn-grn btn-sm" onclick="setFase('${l.id}','EXPEDIDO');renderExpedi()">🚚 Expedir</button>`:'<span class="fase-pill fase-EXPEDIDO" style="font-size:9px">✈ EXPEDIDO</span>'}
+        <button class="btn btn-ghost btn-sm" onclick="openDetalleLote('${l.id}')">Ver</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function setRutaFilter(r){
+  rutaFilter = r;
+  document.querySelectorAll('[id^="c-ruta-"]').forEach(c=>{
+    const k = c.id.replace('c-ruta-','');
+    c.classList.toggle('on', k === String(r));
+  });
+  renderExpedi();
+}
+
+// ═══ TERMINAL — MARCAR COMPLETADOS ════════════════════════════════════
+function procesarTerminal(){
+  const raw = document.getElementById('terminal-input').value;
+  // Parse: split by newlines, commas, spaces
+  const nums = raw.split(/[\n,\s]+/).map(s=>parseInt(s.trim())).filter(n=>n>0&&!isNaN(n));
+  if(nums.length===0){
+    document.getElementById('terminal-result').innerHTML=`<span style="color:var(--red)">No se han detectado números de pedido.</span>`;
+    return;
+  }
+
+  const encontrados=[], noEncontrados=[], yaTerminados=[];
+  nums.forEach(n=>{
+    const p = pedidos[n];
+    if(!p){ noEncontrados.push(n); return; }
+    if(p.estado==='terminado'||p.estado==='expedido'){ yaTerminados.push(n); return; }
+    encontrados.push(p);
+  });
+
+  // Mark as terminado + find lote + suggest route
+  const lotesAfectados = new Set();
+  const planificacion = [];
+
+  encontrados.forEach(p=>{
+    p.estado = 'terminado';
+    if(p.loteId){
+      const l = lotes[p.loteId];
+      if(l && l.fase!=='TERMINADO' && l.fase!=='EXPEDIDO'){
+        // Check if ALL pedidos in lote are now terminado
+        const todosTerminados = l.pedidoIds.every(id=>{
+          const pp = pedidos[id];
+          return !pp || pp.estado==='terminado' || pp.estado==='expedido';
+        });
+        if(todosTerminados){
+          l.fase='TERMINADO';
+          l.faseHistorial['TERMINADO'] = new Date().toISOString();
+          lotesAfectados.add(p.loteId);
+        }
+      }
+    }
+    // Suggest route
+    const rz = matchZona(p.zona||'');
+    const proxDia = rz ? proximaRuta(rz.id) : null;
+    planificacion.push({p, rz, proxDia});
+  });
+
+  // Build result HTML
+  let html = '';
+  if(encontrados.length>0){
+    html += `<div style="color:var(--grn);font-weight:700;margin-bottom:10px">✅ ${encontrados.length} pedido${encontrados.length!==1?'s':''} marcado${encontrados.length!==1?'s':''} como TERMINADO</div>`;
+    html += planificacion.map(({p,rz,proxDia})=>{
+      const diaStr = proxDia ? `<span style="color:var(--acc2)">${DIAS_NOMBRE_FULL[proxDia.getDay()]} ${proxDia.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})}</span>` : '<span style="color:var(--t3)">Sin ruta asignada</span>';
+      const zonaStr = rz ? `${rz.emoji} ${rz.nombre}` : (p.zona||'Sin zona');
+      return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--bd);font-size:12px">
+        <span style="font-family:var(--mono);color:var(--acc);min-width:70px">#${p.numero}</span>
+        <span style="flex:1;color:var(--t2)">${p.cliente}</span>
+        <span style="font-size:10px;color:var(--t3)">${zonaStr}</span>
+        <span style="font-size:11px">→ ${diaStr}</span>
+      </div>`;
+    }).join('');
+    if(lotesAfectados.size>0){
+      const nombres = [...lotesAfectados].map(id=>lotes[id]?.nombre||id).join(', ');
+      html += `<div style="margin-top:10px;padding:8px;background:rgba(61,255,126,.1);border-radius:var(--r);font-size:11px;color:var(--grn)">🏭 Lote${lotesAfectados.size>1?'s':''} completamente terminado${lotesAfectados.size>1?'s':''}: <strong>${nombres}</strong></div>`;
+    }
+  }
+  if(noEncontrados.length>0){
+    html += `<div style="color:var(--ora);margin-top:8px;font-size:11px">⚠ No encontrados (importa el Excel): ${noEncontrados.join(', ')}</div>`;
+  }
+  if(yaTerminados.length>0){
+    html += `<div style="color:var(--t3);margin-top:6px;font-size:11px">ℹ Ya terminados: ${yaTerminados.join(', ')}</div>`;
+  }
+
+  document.getElementById('terminal-result').innerHTML = html;
+  document.getElementById('terminal-input').value = '';
+  save();
+  renderAll();
+  renderTerminalPendientes();
+  addLog(`✅ Terminal: ${encontrados.map(p=>p.numero).join(', ')} marcados como terminados`);
+}
+
+function renderRutaCalendar(){
+  const el = document.getElementById('ruta-calendar');
+  if(!el) return;
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  // Build Mon–Fri of current week
+  const monday = new Date(hoy);
+  const wd = hoy.getDay(); // 0=Sun
+  monday.setDate(hoy.getDate() - (wd===0?6:wd-1));
+
+  const days = [];
+  for(let i=0;i<5;i++){ const d=new Date(monday); d.setDate(monday.getDate()+i); days.push(d); }
+
+  el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+    ${days.map(d=>{
+      const wd2 = d.getDay();
+      const isHoy = d.toDateString()===hoy.toDateString();
+      const zonasDia = RUTAS_ZONAS.filter(r=>r.dias.includes(wd2));
+      // Count lotes planificados for this day
+      const lotesHoy = Object.values(lotes).filter(l=>{
+        if(!['CREADO','OPTIMIZADO','CORTADO','FOREL','TERMINADO'].includes(l.fase)) return false;
+        const fld = l.pedidoIds.map(n=>pedidos[n]?.zona||'').filter(Boolean);
+        return fld.some(z=>{ const rz=matchZona(z); return rz&&rz.dias.includes(wd2); });
+      }).length;
+      return `<div style="background:${isHoy?'rgba(212,255,62,.08)':'var(--s2)'};border:1px solid ${isHoy?'var(--acc)':'var(--bd)'};border-radius:var(--r);padding:10px">
+        <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:${isHoy?'var(--acc)':'var(--t2)'};margin-bottom:6px">
+          ${DIAS_NOMBRE_FULL[wd2].toUpperCase()} ${d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})}${isHoy?' · HOY':''}
+        </div>
+        ${zonasDia.map(r=>`<div style="font-size:11px;color:var(--t2);padding:2px 0">${r.emoji} ${r.nombre}</div>`).join('')}
+        ${lotesHoy>0?`<div style="margin-top:6px;font-family:var(--mono);font-size:9px;color:var(--acc2)">${lotesHoy} lote${lotesHoy!==1?'s':''} asignado${lotesHoy!==1?'s':''}</div>`:''}
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function renderTerminalPendientes(){
+  const el = document.getElementById('terminal-pendientes');
+  if(!el) return;
+  const terminados = Object.values(lotes).filter(l=>l.fase==='TERMINADO');
+  if(terminados.length===0){
+    el.innerHTML='<div class="empty" style="padding:16px 0"><div class="icon">📭</div>Sin lotes terminados pendientes de expedición.</div>';
+    return;
+  }
+  el.innerHTML = `<div class="tbl-wrap"><div style="display:grid;grid-template-columns:120px 1fr 80px 100px 120px;gap:8px;padding:7px 12px;background:var(--s2);font-family:var(--mono);font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em">
+    <div>Lote</div><div>Zonas / pedidos</div><div>Pzas</div><div>Entrega</div><div>Próx. ruta</div>
+  </div>
+  ${terminados.sort((a,b)=>(parseDate(a.fechaEntrega)||0)-(parseDate(b.fechaEntrega)||0)).map(l=>{
+    // Gather zones
+    const zonaSet={};
+    l.pedidoIds.forEach(n=>{ const p=pedidos[n]; if(!p) return; const rz=matchZona(p.zona||'');
+      const k=rz?rz.id:(p.zona||'?');
+      if(!zonaSet[k]) zonaSet[k]={rz,zona:p.zona||'',peds:[]};
+      zonaSet[k].peds.push(n);
+    });
+    const zonas=Object.values(zonaSet);
+    const proximas=[...new Set(zonas.map(z=>z.rz?proximaRuta(z.rz.id):null).filter(Boolean))];
+    proximas.sort((a,b)=>a-b);
+    const proxStr = proximas.length>0
+      ? proximas.slice(0,2).map(d=>`<span style="color:var(--acc2);font-family:var(--mono);font-size:10px">${DIAS_NOMBRE[d.getDay()]} ${d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})}</span>`).join(' · ')
+      : '<span style="color:var(--t3)">—</span>';
+    const dias = daysLeft(l.fechaEntrega);
+    const sem = semaforo(dias);
+    return `<div style="display:grid;grid-template-columns:120px 1fr 80px 100px 120px;gap:8px;padding:8px 12px;border-top:1px solid rgba(38,48,72,.4);align-items:center;font-size:12px">
+      <div>
+        <div style="font-family:var(--mono);font-weight:700;color:var(--acc);font-size:11px">${l.nombre}</div>
+        <span class="sem-pill ${sem.cls}" style="font-size:8px">${dias}d</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">
+        ${zonas.map(z=>`<div><span style="font-size:10px;color:var(--acc2)">${z.rz?z.rz.emoji+' '+z.rz.nombre:z.zona}</span> <span style="font-size:9px;color:var(--t3)">${z.peds.map(n=>'#'+n).join(', ')}</span></div>`).join('')}
+      </div>
+      <div style="font-family:var(--mono)">${l.totalPzs}pz</div>
+      <div style="font-family:var(--mono);font-size:11px">${fmtDate(l.fechaEntrega)}</div>
+      <div style="display:flex;flex-direction:column;gap:3px">
+        ${proxStr}
+        <button class="btn btn-grn btn-sm" style="margin-top:4px" onclick="setFase('${l.id}','EXPEDIDO');renderAll();renderTerminalPendientes()">🚚 Expedir</button>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+// ═══ RENDER: HISTORIAL ════════════════════════════════════════════════
+function renderHist(){
+  // Stats
+  const totalPeds  = Object.keys(pedidos).length;
+  const totalLotes = Object.keys(lotes).length;
+  const lsSize     = JSON.stringify({pedidos,lotes,historial}).length;
+  const lsSizeKB   = (lsSize/1024).toFixed(0);
+  document.getElementById('hist-stats').innerHTML=`
+    <div class="stat acc"><div class="stat-lbl">Pedidos en sistema</div><div class="stat-val acc">${totalPeds}</div></div>
+    <div class="stat"><div class="stat-lbl">Lotes totales</div><div class="stat-val">${totalLotes}</div></div>
+    <div class="stat"><div class="stat-lbl">Entradas historial</div><div class="stat-val">${historial.length}</div></div>
+    <div class="stat ${lsSize>4e6?'red':lsSize>2e6?'ora':''}"><div class="stat-lbl">Tamaño datos</div><div class="stat-val">${lsSizeKB} KB</div><div class="stat-sub">de ~5.000 KB</div></div>
+  `;
+  const el=document.getElementById('hist-log');
+  if(historial.length===0){el.innerHTML='<div class="empty"><div class="icon">📋</div>Sin actividad</div>';return;}
+  el.innerHTML=historial.map(e=>`
+    <div class="log-entry">
+      <div class="log-dot"></div>
+      <div class="log-ts">${e.ts}</div>
+      <div class="log-msg">${e.msg}</div>
+    </div>`).join('');
+}
+
+// ═══ RENDER: BADGES ═══════════════════════════════════════════════════
+function updateBadges(){
+  document.getElementById('bd-ped').textContent=Object.keys(pedidos).length;
+  document.getElementById('bd-lot').textContent=Object.keys(lotes).length;
+  const listos=Object.values(lotes).filter(l=>l.fase==='TERMINADO').length;
+  document.getElementById('bd-exp').textContent=listos;
+}
+
+// ═══ RENDER ALL ═══════════════════════════════════════════════════════
+function renderAll(){
+  updateBadges();
+  renderImportStats();
+  renderImportLog();
+  renderPedidos();
+  renderLotes();
+  updateBadges();
+}
+
+// ═══ CLOCK ════════════════════════════════════════════════════════════
+function updateClock(){
+  const now=new Date();
+  document.getElementById('clockTxt').textContent=
+    TODAY.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase()+
+    ' '+now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+}
+
+// ═══ INIT ══════════════════════════════════════════════════════════════
+loadTheme();
+loadFontSize();
+loadCloudCfg();
+
+async function init(){
+  await load();
+  renderAll();
+  updateClock();
+  setInterval(updateClock, 30000);
+  setSyncStatus('ok', window.electronAPI ? 'LOCAL ✓' : (cloudCfg.apiKey ? 'NUBE' : 'LOCAL'));
+
+  // Auto-backup diario
+  setTimeout(autoBackup, 3000);
+
+  if(window.electronAPI){
+    // Mostrar info en historial
+    const info = await window.electronAPI.info();
+    document.title = `Producción Vidrio v${info.version}`;
+    addLog(`🖥 App iniciada v${info.version} — datos en: ${info.dataFile}`);
+    // Show Electron-only UI elements
+    const elBtns = document.querySelectorAll('#btn-open-dir,#btn-check-update');
+    elBtns.forEach(b=>b.style.display='inline-flex');
+    // Show custom window controls
+    const wc = document.getElementById('winControls');
+    if(wc) wc.style.display='flex';
+    // Handle maximize state changes
+    window.electronAPI.onWinState(state=>{
+      const btn = document.getElementById('winMaxBtn');
+      if(btn) btn.textContent = state==='maximized' ? '❐' : '□';
+    });
+
+    // Escuchar actualizaciones
+    window.electronAPI.onUpdate((state, data) => {
+      const bar = document.getElementById('update-bar');
+      const msg = document.getElementById('update-msg');
+      const btn = document.getElementById('update-btn');
+      bar.style.display = 'flex';
+      if(state==='available'){
+        msg.textContent = `⬆ Nueva versión disponible: v${data.version} — Los datos se conservan.`;
+        btn.textContent = 'Descargar actualización';
+        btn.style.display = 'inline-flex';
+        btn.dataset.action = 'download';
+      } else if(state==='progress'){
+        msg.textContent = `⬇ Descargando actualización: ${data}%`;
+        btn.style.display = 'none';
+      } else if(state==='ready'){
+        msg.textContent = '✅ Actualización lista — cierra y reabre la app para aplicarla.';
+        btn.textContent = 'Reiniciar y actualizar';
+        btn.style.display = 'inline-flex';
+        btn.dataset.action = 'install';
+      } else if(state==='error'){
+        msg.textContent = 'Error al comprobar actualizaciones: '+data;
+        btn.style.display = 'none';
+      } else if(state==='none'){
+        bar.style.display = 'none';
+      }
+    });
+  }
+}
+
+function handleUpdateBtn(){
+  const btn = document.getElementById('update-btn');
+  if(btn.dataset.action==='download') window.electronAPI.download();
+  if(btn.dataset.action==='install')  window.electronAPI.install();
+}
+
+init();
+</script>
+</div><!-- /app-content -->
+</body>
+</html>
